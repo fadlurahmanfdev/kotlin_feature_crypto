@@ -1,6 +1,6 @@
 package com.fadlurahmanfdev.crypto_vault.internal.rsa
 
-import com.fadlurahmanfdev.crypto_vault.core.CryptoVaultExceptionCodes
+import com.fadlurahmanfdev.crypto_vault.internal.core.CryptoVaultExceptionCodes
 import com.fadlurahmanfdev.crypto_vault.domain.contracts.RSASoftwareOperation
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import java.security.KeyFactory

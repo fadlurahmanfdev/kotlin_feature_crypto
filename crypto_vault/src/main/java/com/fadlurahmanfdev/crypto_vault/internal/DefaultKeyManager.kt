@@ -3,8 +3,7 @@ package com.fadlurahmanfdev.crypto_vault.internal
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.annotation.RequiresApi
-import com.fadlurahmanfdev.crypto_vault.core.CryptoVaultExceptionCodes
+import com.fadlurahmanfdev.crypto_vault.internal.core.CryptoVaultExceptionCodes
 import com.fadlurahmanfdev.crypto_vault.domain.contracts.KeyManager
 import java.security.KeyPair
 import java.security.KeyStore

@@ -50,8 +50,9 @@ open class CryptoVaultAES(
      * Use only for importing an already established key (for example after Base64 decode). Prefer
      * [generateKey] for new keys.
      *
-     * @param key Raw AES key bytes.
-     * @return AES [SecretKey] wrapping [key].
+     * @param keyBytes Raw AES key bytes. Length should match the key size you use
+     *        (16 bytes for AES-128, 32 bytes for AES-256).
+     * @return AES [SecretKey] wrapping [keyBytes].
      */
     open fun parseKey(keyBytes: ByteArray): SecretKey = operation.parseKey(keyBytes)
 
@@ -81,12 +82,11 @@ open class CryptoVaultAES(
      * Encrypts [plainText] and returns ciphertext plus the Cipher-generated IV.
      *
      * @param secretKey Software AES key from [generateKey] or [parseKey].
-     * @param plainText Data to encrypt.
-     * @param blockMode JCA block-mode segment for `AES/blockMode/padding`. Prefer `"GCM"`.
-     *        Any other Android/JCA mode string is allowed (for example `"CTR"`); unsupported
-     *        combinations fail with [CryptoVaultException].
-     * @param padding JCA padding segment. Prefer `"NoPadding"` with GCM.
-     *        Match what you use for decrypt.
+     * @param plainText Text to encrypt (encoded as UTF-8 bytes inside the vault).
+     * @param blockMode JCA block-mode segment for `AES/blockMode/padding`. Preferred value:
+     *        `"GCM"`. Other common values: `"CBC"`, `"CTR"`. Unsupported combinations fail.
+     * @param padding JCA padding segment. Preferred with GCM: `"NoPadding"`. For CBC, common
+     *        value: `"PKCS7Padding"`. Must match decrypt.
      * @return [EncryptedData] with ciphertext and IV. Store both for decrypt.
      * @throws CryptoVaultException with code `UNKNOWN` when encryption fails.
      */

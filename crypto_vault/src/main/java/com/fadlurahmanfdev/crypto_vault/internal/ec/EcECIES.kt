@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault.internal.ec
 
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
-import com.fadlurahmanfdev.crypto_vault.core.CryptoVaultExceptionCodes
+import com.fadlurahmanfdev.crypto_vault.internal.core.CryptoVaultExceptionCodes
 import java.nio.ByteBuffer
 import java.security.KeyPair
 import javax.crypto.SecretKey

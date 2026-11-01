@@ -1,6 +1,6 @@
 package com.fadlurahmanfdev.crypto_vault
 
-import com.fadlurahmanfdev.crypto_vault.core.CryptoVaultExceptionCodes
+import com.fadlurahmanfdev.crypto_vault.internal.core.CryptoVaultExceptionCodes
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame

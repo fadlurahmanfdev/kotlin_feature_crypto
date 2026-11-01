@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.core
+package com.fadlurahmanfdev.crypto_vault.internal.core
 
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 

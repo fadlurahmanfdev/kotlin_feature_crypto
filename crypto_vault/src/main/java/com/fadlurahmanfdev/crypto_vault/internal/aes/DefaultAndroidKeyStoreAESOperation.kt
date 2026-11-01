@@ -8,7 +8,7 @@ import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import android.security.keystore.UserNotAuthenticatedException
 import androidx.annotation.RequiresApi
-import com.fadlurahmanfdev.crypto_vault.core.CryptoVaultExceptionCodes
+import com.fadlurahmanfdev.crypto_vault.internal.core.CryptoVaultExceptionCodes
 import com.fadlurahmanfdev.crypto_vault.domain.contracts.AESAndroidKeyStoreOperation
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.EncryptedData

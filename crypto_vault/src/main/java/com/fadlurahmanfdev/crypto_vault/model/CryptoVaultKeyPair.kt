@@ -1,10 +1,10 @@
 package com.fadlurahmanfdev.crypto_vault.model
 
 /**
- * Asymmetric key pair as raw key bytes.
+ * Asymmetric key pair as raw key bytes (used by ED25519).
  *
- * @param privateKeyBytes Private key material (algorithm-specific encoding).
- * @param publicKeyBytes Public key material (algorithm-specific encoding).
+ * @property privateKeyBytes Private key bytes for that algorithm (ED25519 raw private key).
+ * @property publicKeyBytes Public key bytes for that algorithm (ED25519 raw public key).
  */
 data class CryptoVaultKeyPair(
     val privateKeyBytes: ByteArray,

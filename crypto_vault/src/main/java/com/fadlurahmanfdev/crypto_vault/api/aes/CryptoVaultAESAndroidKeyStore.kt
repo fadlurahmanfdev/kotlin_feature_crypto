@@ -95,16 +95,26 @@ open class CryptoVaultAESAndroidKeyStore(
 
     /**
      * Returns whether an entry exists for [keyStoreAlias] in Android Keystore.
+     *
+     * @param keyStoreAlias Alias to check.
+     * @return `true` when the alias exists.
      */
     open fun isKeyExist(keyStoreAlias: String): Boolean = operation.isKeyExist(keyStoreAlias)
 
     /**
      * Deletes the Keystore entry for [keyStoreAlias] if it exists.
+     *
+     * @param keyStoreAlias Alias to delete.
      */
     open fun deleteKey(keyStoreAlias: String) = operation.deleteKey(keyStoreAlias)
 
     /**
      * Returns whether this device supports StrongBox Keystore.
+     *
+     * Requires API 28+.
+     *
+     * @param context App context used to query system features.
+     * @return `true` when StrongBox is available.
      */
     @RequiresApi(Build.VERSION_CODES.P)
     open fun isSupportStrongBox(context: Context): Boolean =

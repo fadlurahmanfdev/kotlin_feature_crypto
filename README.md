@@ -9,7 +9,7 @@ If you find my apps, libraries, or plugins helpful and would like to support the
 
 ---
 
-Android Kotlin cryptography SDK for AES, RSA, EC, ED25519, and custom symmetric/asymmetric algorithms. Keys can be generated in software or inside Android Keystore (TEE / StrongBox when supported).
+Android Kotlin cryptography SDK for AES, RSA, EC, and ED25519. Keys can be generated in software or inside Android Keystore (TEE / StrongBox when supported).
 
 - **Min SDK:** 24
 - **Current version:** `2.0.0`
@@ -26,101 +26,105 @@ dependencies {
 
 ## Package structure
 
-Library code is organized by layer under `com.fadlurahmanfdev.crypto_vault`:
+Library code consumers use lives under `com.fadlurahmanfdev.crypto_vault`:
 
 | Package | Purpose |
 |---------|---------|
-| `api` / `api.aes` / `api.rsa` | Public vault classes (`CryptoVaultAES`, `CryptoVaultAESAndroidKeyStore`, `CryptoVaultRSA`, `CryptoVaultRSAAndroidKeyStore`, …) |
-| `api.base` | Open base classes for extending vault behavior |
-| `api.enums` | Shared algorithm enums (for example custom vault algorithms) |
-| `core.exception` | `CryptoVaultException` |
-| `model` | `CryptoVaultKey`, `CryptoVaultEncryptedModel` |
-| `enum` | Backward-compatible aliases to `core.enum` |
-| `enums` | Backward-compatible aliases to `core.enum` (v1.x plural package) |
-| `exception` | Backward-compatible alias to `core.exception` |
+| `api` | Helpers: `CryptoVaultKeyManager`, `CryptoVaultCertificateManager` |
+| `api.aes` | `CryptoVaultAES`, `CryptoVaultAESAndroidKeyStore` |
+| `api.rsa` | `CryptoVaultRSA`, `CryptoVaultRSAAndroidKeyStore` |
+| `api.ec` | `CryptoVaultEC`, `CryptoVaultECAndroidKeyStore` |
+| `api.ed25519` | `CryptoVaultED25519` |
+| `exception` | `CryptoVaultException` |
+| `model` | `EncryptedData`, `CryptoVaultKeyPair` |
 
-Dependency rules:
+`internal` and `domain.contracts` are for library internals / advanced injection. Prefer the `api` classes.
 
-- `model` and `core` depend on nothing
-- `api` depends on `model` and `core`
-- `internal` depends on `api`, `model`, and `core`
-
-Recommended imports for new code:
+Recommended imports:
 
 ```kotlin
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
-import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAESAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.core.exception.CryptoVaultException
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.EncryptedData
 ```
 
-All public vault classes are `open` so you can extend and override behavior in your app.
+Most vault classes are `open` so you can extend them. Create instances with `ClassName.create()`.
 
 ## Exception handling
 
-Public APIs throw `CryptoVaultException` instead of returning `null` on failure.
+Public APIs throw `CryptoVaultException` on failure. Use `e.code` to handle known cases.
 
 ```kotlin
-import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAESAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.core.exception.CryptoVaultException
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 
-val aes = CryptoVaultAESAndroidKeyStore.create()
 try {
-    aes.generateKey(
-        keyStoreAlias = "example_aes",
-        strongBoxBacked = true,
-    )
+    // vault call
 } catch (e: CryptoVaultException) {
     when (e.code) {
-        "STRONG_BOX_NOT_SUPPORTED" -> {
-            // retry with strongBoxBacked = false
-        }
+        "STRONG_BOX_NOT_SUPPORTED" -> { /* retry with strongBoxBacked = false */ }
+        "INTEGRITY_CHECK_FAILED" -> { /* data was changed or wrong key/IV */ }
         else -> throw e
     }
 }
 ```
 
+### All exception codes
+
+| Code | Meaning |
+|------|---------|
+| `STRONG_BOX_NOT_SUPPORTED` | StrongBox was requested but this device does not support it |
+| `INVALID_KEY_SIZE` | Key size is not allowed (AES: 128/256; RSA: 2048/3072/4096) |
+| `INVALID_KEY_ALIAS` | Keystore alias string is blank |
+| `KEY_PERMANENTLY_INVALIDATED` | Keystore key was invalidated (for example biometrics changed); make a new key |
+| `USER_NOT_AUTHENTICATED` | Keystore key needs user auth (PIN / biometric) before use |
+| `INTEGRITY_CHECK_FAILED` | GCM check failed (ciphertext/IV changed, or wrong key) |
+| `INVALID_BLOCK_MODE` | AES call used a block mode this helper cannot map (often not GCM/CBC) |
+| `KEY_TYPE_MISMATCH` | Keystore alias exists but is not the expected key type |
+| `KEY_NOT_FOUND` | Keystore alias missing, or key material not found |
+| `UNKNOWN` | Other crypto / Keystore failure |
+| `UNSUPPORTED_EC_TRANSFORMATION` | Legacy EC transformation error (kept for compatibility) |
+
+Each algorithm section below lists which codes that API can throw.
+
 ---
 
 ## AES
 
-Two open APIs cover the two key scenarios:
-
 | Class | Key type |
 |-------|----------|
 | `CryptoVaultAES` | Software AES key (exportable, lives in app memory) |
-| `CryptoVaultAESAndroidKeyStore` | Android Keystore AES key (non-exportable, TEE / StrongBox) |
+| `CryptoVaultAESAndroidKeyStore` | Android Keystore AES key (not exportable, TEE / StrongBox) |
 
-Defaults for both: **AES-256-GCM** (`blockMode = "GCM"`, `padding = "NoPadding"`), Cipher-generated IV,
-`ByteArray` plaintext/ciphertext, and [`EncryptedData`](crypto_vault/src/main/java/com/fadlurahmanfdev/crypto_vault/domain/models/EncryptedData.kt)
-(`text` + `iv`).
+**Defaults:** AES-256, `blockMode = "GCM"`, `padding = "NoPadding"`, Cipher-made IV.
 
-`blockMode` and `padding` are plain `String` values for the JCA form `AES/{blockMode}/{padding}`.
-Pass any Android/JCA segment (for example `"CBC"`, `"PKCS7Padding"`, `"CTR"`). Unsupported
-combinations fail with `CryptoVaultException`.
-
-```kotlin
-import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
-import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAESAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.model.EncryptedData
-import javax.crypto.SecretKey
-```
+`blockMode` and `padding` are plain strings for the JCA form `AES/{blockMode}/{padding}`.
 
 ### Software key (`CryptoVaultAES`)
 
-Prefer Android Keystore when the key never needs to leave the device. With software keys you must
-store the key bytes securely yourself.
+Prefer Keystore when the key should never leave the device. With software keys you must store key bytes safely yourself.
 
-`keySize` supports **128 or 256** bits (default 256). Unsupported sizes throw `INVALID_KEY_SIZE`.
+#### Parameters
+
+| Parameter | Meaning | Common / allowed values |
+|-----------|---------|-------------------------|
+| `keySize` | AES key size in bits | `256` (default), `128` |
+| `keyBytes` (`parseKey`) | Raw AES key | 16 bytes (AES-128) or 32 bytes (AES-256) |
+| `plainText` | Text to encrypt (UTF-8 inside vault) | Any string |
+| `plainTextBytes` | Bytes to encrypt (custom-IV overload) | Any byte array |
+| `blockMode` | JCA mode segment | Prefer `"GCM"`. Also `"CBC"`, `"CTR"`, … |
+| `padding` | JCA padding segment | Prefer `"NoPadding"` with GCM. For CBC often `"PKCS7Padding"` |
+| `ivSizeBytes` (GCM spec) | IV length | Default `12` |
+| `tagLengthBits` (GCM spec) | GCM tag length | Default `128` |
+| `ivSizeBytes` (CBC IV) | IV length | Default `16` |
+| `algorithmParameterSpec` | Custom IV / GCM params | `GCMParameterSpec` or `IvParameterSpec` |
 
 ```kotlin
 val aes = CryptoVaultAES.create()
-val secretKey: SecretKey = aes.generateKey()
-val secretKey128: SecretKey = aes.generateKey(keySize = 128)
+val secretKey = aes.generateKey() // or generateKey(keySize = 128)
 
 val encrypted: EncryptedData = aes.encrypt(
     secretKey = secretKey,
-    plainTextBytes = "Passw0rd!".toByteArray(Charsets.UTF_8),
+    plainText = "Passw0rd!",
 )
 val decrypted: ByteArray = aes.decrypt(
     secretKey = secretKey,
@@ -128,418 +132,431 @@ val decrypted: ByteArray = aes.decrypt(
     ivBytes = encrypted.ivBytes,
 )
 
-// Custom IV / GCM tag via AlgorithmParameterSpec
+// Custom IV / GCM tag
 val gcmSpec = aes.generateGCMParameterSpec()
-val cipherOnly: ByteArray = aes.encrypt(
+val cipherOnly = aes.encrypt(
     secretKey = secretKey,
     plainTextBytes = "Passw0rd!".toByteArray(Charsets.UTF_8),
     algorithmParameterSpec = gcmSpec,
 )
-val plainAgain: ByteArray = aes.decrypt(
+val plainAgain = aes.decrypt(
     secretKey = secretKey,
     encryptedBytes = cipherOnly,
     algorithmParameterSpec = gcmSpec,
-)
-
-// Legacy CBC interop (explicit non-default)
-val ivSpec = aes.generateIvParameterSpec()
-val cbcCipher: ByteArray = aes.encrypt(
-    secretKey = secretKey,
-    plainTextBytes = "Passw0rd!".toByteArray(Charsets.UTF_8),
-    blockMode = "CBC",
-    padding = "PKCS7Padding",
-    algorithmParameterSpec = ivSpec,
 )
 ```
 
 Import an existing key with `parseKey(keyBytes)`.
 
+#### Possible exceptions
+
 | Code | When |
 |------|------|
 | `INVALID_KEY_SIZE` | `keySize` is not 128 or 256 |
-| `INTEGRITY_CHECK_FAILED` | GCM ciphertext or IV was modified |
-| `INVALID_BLOCK_MODE` | IV-only decrypt used a block mode other than GCM/CBC |
-| `UNKNOWN` | Any other generation / encrypt / decrypt failure |
+| `INTEGRITY_CHECK_FAILED` | GCM ciphertext or IV was changed |
+| `INVALID_BLOCK_MODE` | IV-only decrypt used a mode other than GCM/CBC |
+| `UNKNOWN` | Other generate / encrypt / decrypt failure |
 
 ### Android Keystore key (`CryptoVaultAESAndroidKeyStore`)
 
-Keys are generated inside Android Keystore. Material never leaves the Keystore.
-Defaults: AES-256, GCM, no padding, randomized encryption required, StrongBox off.
-Generating again for the same alias replaces the old key.
+Key material never leaves Keystore. Same alias generated again replaces the old key.
+
+#### Parameters
+
+| Parameter | Meaning | Common / allowed values |
+|-----------|---------|-------------------------|
+| `keyStoreAlias` | Unique Keystore name | Non-blank string |
+| `keySize` | AES key size in bits | `256` (default), `128` |
+| `blockMode` | Must match key + encrypt/decrypt | Prefer `"GCM"` |
+| `padding` | Must match key + encrypt/decrypt | Prefer `"NoPadding"` with GCM |
+| `strongBoxBacked` | Ask for StrongBox (API 28+) | `false` (default), `true` |
+| `keyGenParameterSpecBuilder` | Extra Keystore options | Lambda on `KeyGenParameterSpec.Builder` |
+| `plainTextBytes` | Data to encrypt | Any byte array |
+| `encryptedBytes` / `ivBytes` | From `EncryptedData` | Keep both together |
 
 ```kotlin
 val aes = CryptoVaultAESAndroidKeyStore.create()
-val secretKey: SecretKey = aes.generateKey(keyStoreAlias = "example_aes")
+val secretKey = aes.generateKey(keyStoreAlias = "example_aes")
 
-// StrongBox + extra KeyGenParameterSpec options
-val strongBoxKey: SecretKey = aes.generateKey(
+val strongBoxKey = aes.generateKey(
     keyStoreAlias = "example_aes_strongbox",
     strongBoxBacked = true,
 ) {
     setUserAuthenticationRequired(true)
 }
 
-val loaded: SecretKey = aes.getKey(keyStoreAlias = "example_aes")
+val loaded = aes.getKey(keyStoreAlias = "example_aes")
     ?: aes.generateKey(keyStoreAlias = "example_aes")
 
-val encrypted: EncryptedData = aes.encrypt(
+val encrypted = aes.encrypt(
     secretKey = secretKey,
     plainTextBytes = "Passw0rd!".toByteArray(Charsets.UTF_8),
 )
-val plainTextBytes: ByteArray = aes.decrypt(
+val plainTextBytes = aes.decrypt(
     secretKey = secretKey,
     encryptedBytes = encrypted.encryptedBytes,
     ivBytes = encrypted.ivBytes,
 )
 ```
 
-Full escape hatch: `generateKey(algorithmParameterSpec)` with your own `KeyGenParameterSpec`.
+Keystore encrypt always uses a Cipher-made IV (you cannot pass your own IV).
+
+#### Possible exceptions
 
 | Code | When |
 |------|------|
 | `INVALID_KEY_ALIAS` | `keyStoreAlias` is blank |
 | `INVALID_KEY_SIZE` | `keySize` is not 128 or 256 |
-| `STRONG_BOX_NOT_SUPPORTED` | `strongBoxBacked = true` but StrongBox is unavailable |
-| `KEY_PERMANENTLY_INVALIDATED` | Key was invalidated (for example biometric enrollment changed) |
-| `USER_NOT_AUTHENTICATED` | Key requires user authentication that has not happened yet |
-| `INTEGRITY_CHECK_FAILED` | GCM ciphertext or IV was modified, or belongs to a different key |
-| `INVALID_BLOCK_MODE` | Decrypt used a block mode other than GCM/CBC |
-| `UNKNOWN` | Any other Keystore / cipher failure |
+| `STRONG_BOX_NOT_SUPPORTED` | `strongBoxBacked = true` but StrongBox is missing |
+| `KEY_PERMANENTLY_INVALIDATED` | Key was invalidated |
+| `USER_NOT_AUTHENTICATED` | Key needs user auth first |
+| `INTEGRITY_CHECK_FAILED` | GCM data was changed or wrong key |
+| `INVALID_BLOCK_MODE` | Decrypt mode is not GCM/CBC for this helper |
+| `UNKNOWN` | Other Keystore / cipher failure |
 
 ---
 
 ## RSA
 
-RSA uses two public entry points:
-
 | Class | Use when |
 |-------|----------|
-| `CryptoVaultRSA` | Software RSA key pair (exportable, lives in app memory) |
-| `CryptoVaultRSAAndroidKeyStore` | Android Keystore RSA key pair (non-exportable, TEE / StrongBox) |
+| `CryptoVaultRSA` | Software RSA key pair (exportable) |
+| `CryptoVaultRSAAndroidKeyStore` | Keystore RSA key pair (private key stays on device) |
 
-Defaults: **2048-bit** keys, encrypt/decrypt with
-`RSA/ECB/OAEPWithSHA-256AndMGF1Padding`, software signatures with `SHA256withRSA`,
-Keystore signatures with `SHA256withRSA/PSS` (keys are generated with OAEP + PSS paddings).
-I/O is `ByteArray` (no Base64 inside the vault). `blockMode`, `padding`, and
-`signatureAlgorithm` are plain JCA `String` segments.
-
-```kotlin
-import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSA
-import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAAndroidKeyStore
-import java.security.KeyPair
-import java.security.PrivateKey
-import java.security.PublicKey
-```
+**Defaults:** 2048-bit keys; encrypt/decrypt `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`; software sign `SHA256withRSA`; Keystore sign `SHA256withRSA/PSS`.
 
 ### Software key (`CryptoVaultRSA`)
 
-Prefer Android Keystore when the private key never needs to leave the device. With software keys
-you must store key bytes securely yourself.
+#### Parameters
 
-`keySize` supports **2048, 3072, or 4096** bits (default 2048). Unsupported sizes throw
-`INVALID_KEY_SIZE`.
+| Parameter | Meaning | Common / allowed values |
+|-----------|---------|-------------------------|
+| `keySize` | RSA key size in bits | `2048` (default), `3072`, `4096` |
+| `publicKey` / `privateKey` | Key objects | From `generateKey`, `parsePublicKey`, `parsePrivateKey` |
+| `publicKeyBytes` | X.509 public key bytes | From `key.public.encoded` |
+| `privateKeyBytes` | PKCS#8 private key bytes | From `key.private.encoded` |
+| `plainTextBytes` | Data to encrypt or sign | Must fit RSA size limits for that padding |
+| `blockMode` | JCA mode segment | Prefer `"ECB"` |
+| `padding` | JCA cipher padding | Prefer `"OAEPWithSHA-256AndMGF1Padding"` |
+| `signatureAlgorithm` | JCA signature name | Prefer `"SHA256withRSA"` |
+| `algorithmParameterSpec` | Extra cipher params | For example `OAEPParameterSpec` |
 
 ```kotlin
 val rsa = CryptoVaultRSA.create()
-val keyPair: KeyPair = rsa.generateKey()
+val keyPair = rsa.generateKey()
 
-val encryptedBytes: ByteArray = rsa.encrypt(
+val encryptedBytes = rsa.encrypt(
     publicKey = keyPair.public,
     plainTextBytes = "Passw0rd!".toByteArray(Charsets.UTF_8),
 )
-val decrypted: ByteArray = rsa.decrypt(
+val decrypted = rsa.decrypt(
     privateKey = keyPair.private,
-    encryptedBytes = encrypted,
+    encryptedBytes = encryptedBytes,
 )
 
-val signature: ByteArray = rsa.sign(
+val signatureBytes = rsa.sign(
     privateKey = keyPair.private,
     plainTextBytes = "Passw0rd!".toByteArray(Charsets.UTF_8),
 )
-val isValid: Boolean = rsa.verify(
+val isValid = rsa.verify(
     publicKey = keyPair.public,
-    signature = signature,
+    signatureBytes = signatureBytes,
     plainTextBytes = "Passw0rd!".toByteArray(Charsets.UTF_8),
 )
 ```
 
-Import existing keys with `parsePublicKey(byteArray)` / `parsePrivateKey(byteArray)`.
-Escape hatch: pass `algorithmParameterSpec` on encrypt/decrypt for custom OAEP (or other) specs.
+#### Possible exceptions
 
 | Code | When |
 |------|------|
 | `INVALID_KEY_SIZE` | `keySize` is not 2048, 3072, or 4096 |
-| `UNKNOWN` | Any other generation / encrypt / decrypt / sign / verify setup failure |
+| `UNKNOWN` | Other generate / parse / encrypt / decrypt / sign / verify setup failure |
 
-`verify` returns `false` only when the signature does not match; unexpected setup errors throw
-`UNKNOWN`.
+`verify` returns `false` only when the signature does not match. Setup errors throw `UNKNOWN`.
 
 ### Android Keystore key (`CryptoVaultRSAAndroidKeyStore`)
 
-Keys are generated inside Android Keystore. Private material never leaves the Keystore.
-Defaults: RSA-2048, encryption padding `OAEPPadding`, signature padding `PSS`, digests
-`SHA-256` / `SHA-512`, StrongBox off. Generating again for the same alias replaces the old key.
+#### Parameters
+
+| Parameter | Meaning | Common / allowed values |
+|-----------|---------|-------------------------|
+| `keyStoreAlias` | Unique Keystore name | Non-blank string |
+| `keySize` | RSA size in bits | `2048` (default), `3072`, `4096` |
+| `encryptionPaddings` | Keystore encryption paddings | Default `OAEPPadding`. Also `"PKCS1Padding"` |
+| `signaturePaddings` | Keystore signature paddings | Default `PSS`. Also `"PKCS1"` |
+| `digests` | Allowed digests | Default `SHA-256`, `SHA-512` |
+| `strongBoxBacked` | Ask for StrongBox | `false` (default), `true` |
+| `signatureAlgorithm` | Sign / verify algorithm | Prefer `"SHA256withRSA/PSS"` with default keys |
+| `blockMode` / `padding` | Cipher segments | Prefer `"ECB"` + `"OAEPWithSHA-256AndMGF1Padding"` |
 
 ```kotlin
 val rsa = CryptoVaultRSAAndroidKeyStore.create()
-val keyPair: KeyPair = rsa.generateKey(keyStoreAlias = "example_rsa")
+val keyPair = rsa.generateKey(keyStoreAlias = "example_rsa")
 
-// StrongBox + extra KeyGenParameterSpec options
-val strongBoxKey: KeyPair = rsa.generateKey(
-    keyStoreAlias = "example_rsa_strongbox",
-    strongBoxBacked = true,
-) {
-    setUserAuthenticationRequired(true)
-}
-
-val privateKey: PrivateKey = rsa.getPrivateKey("example_rsa")
+val privateKey = rsa.getPrivateKey("example_rsa")
     ?: rsa.generateKey(keyStoreAlias = "example_rsa").private
-val publicKey: PublicKey = rsa.getPublicKey("example_rsa")!!
+val publicKey = rsa.getPublicKey("example_rsa")!!
 
-val encryptedBytes: ByteArray = rsa.encrypt(
+val encryptedBytes = rsa.encrypt(
     publicKey = publicKey,
     plainTextBytes = "Passw0rd!".toByteArray(Charsets.UTF_8),
 )
-val plainTextBytes: ByteArray = rsa.decrypt(
+val plainTextBytes = rsa.decrypt(
     privateKey = privateKey,
-    encryptedBytes = encrypted,
-)
-
-val signature: ByteArray = rsa.sign(
-    privateKey = privateKey,
-    plainTextBytes = "Passw0rd!".toByteArray(Charsets.UTF_8),
-)
-val isValid: Boolean = rsa.verify(
-    publicKey = publicKey,
-    signature = signature,
-    plainTextBytes = "Passw0rd!".toByteArray(Charsets.UTF_8),
+    encryptedBytes = encryptedBytes,
 )
 ```
 
-Full escape hatch: `generateKey(algorithmParameterSpec)` with your own `KeyGenParameterSpec`.
+#### Possible exceptions
 
 | Code | When |
 |------|------|
 | `INVALID_KEY_ALIAS` | `keyStoreAlias` is blank |
 | `INVALID_KEY_SIZE` | `keySize` is not 2048, 3072, or 4096 |
-| `STRONG_BOX_NOT_SUPPORTED` | `strongBoxBacked = true` but StrongBox is unavailable |
-| `KEY_PERMANENTLY_INVALIDATED` | Key was invalidated (for example biometric enrollment changed) |
-| `USER_NOT_AUTHENTICATED` | Key requires user authentication that has not happened yet |
-| `UNKNOWN` | Any other Keystore / cipher / signature failure |
+| `STRONG_BOX_NOT_SUPPORTED` | StrongBox requested but missing |
+| `KEY_PERMANENTLY_INVALIDATED` | Key was invalidated |
+| `USER_NOT_AUTHENTICATED` | Key needs user auth first |
+| `UNKNOWN` | Other Keystore / cipher / signature failure |
 
 ---
 
-
 ## EC (Elliptic Curve)
 
-ECDSA (`SHA256withECDSA`), ECDH key exchange, and ECIES-style hybrid encryption
-(ephemeral ECDH → HKDF-SHA256 → AES-256-GCM via `CryptoVaultAES`). Keys default to NIST P-256.
+| Class | Use when |
+|-------|----------|
+| `CryptoVaultEC` | Software P-256: ECDSA, ECIES encrypt/decrypt, ECDH |
+| `CryptoVaultECAndroidKeyStore` | Keystore P-256: ECDSA/ECDH only (no ECIES envelope API) |
+
+**Defaults:** NIST P-256 (`secp256r1`); sign `SHA256withECDSA`; ECIES uses ephemeral ECDH → HKDF-SHA256 → AES-256-GCM via `CryptoVaultAES`.
+
+### Software (`CryptoVaultEC`)
+
+#### Parameters
+
+| Parameter | Meaning | Common / allowed values |
+|-----------|---------|-------------------------|
+| `privateKeyBytes` | PKCS#8 EC private key | `key.private.encoded` |
+| `publicKeyBytes` | X.509 EC public key | `key.public.encoded` |
+| `plainTextBytes` | Data to sign or encrypt | Any byte array |
+| `signatureAlgorithm` | JCA ECDSA name | Prefer `"SHA256withECDSA"` |
+| `recipientPublicKeyBytes` | Who can decrypt (ECIES) | Recipient X.509 public key |
+| `recipientPrivateKeyBytes` | Who decrypts (ECIES) | Matching PKCS#8 private key |
+| `encryptedBytes` | Full ECIES envelope | Output of `encrypt` (not ciphertext alone) |
+| `ephemeralPrivateKeyBytes` | Local private key (ECDH) | PKCS#8 |
+| `recipientPublicKeyBytes` (ECDH) | Remote public key | X.509 |
+| `sharedSecretBytes` | ECDH output | From `generateSharedSecret` |
+| `saltBytes` | HKDF salt | Default empty. Same on both sides |
+| `infoBytes` | HKDF context | Default `"CryptoVaultEC-AES-256-GCM"` UTF-8 |
+
+ECIES envelope layout:
+`[4-byte big-endian ephemeral public key length][ephemeral public key][12-byte IV][ciphertext+tag]`.
 
 ```kotlin
 import com.fadlurahmanfdev.crypto_vault.api.ec.CryptoVaultEC
-```
 
-### Generate key pair
-
-```kotlin
-val cryptoVaultEC = CryptoVaultEC.create()
-val key = cryptoVaultEC.generateKey()
-```
-
-### Sign and verify
-
-```kotlin
+val ec = CryptoVaultEC.create()
+val key = ec.generateKey()
 val plainTextBytes = "Passw0rd!".toByteArray()
-val signatureBytes = cryptoVaultEC.generateSignature(
+
+// Sign
+val signatureBytes = ec.generateSignature(
     privateKeyBytes = key.private.encoded,
     plainTextBytes = plainTextBytes,
 )
-val isValid = cryptoVaultEC.verifySignature(
+val isValid = ec.verifySignature(
     publicKeyBytes = key.public.encoded,
     signatureBytes = signatureBytes,
     plainTextBytes = plainTextBytes,
 )
-```
 
-### Encrypt and decrypt (ECIES)
-
-Uses an ephemeral P-256 key per encryption. Envelope layout:
-`[4-byte eph pub length][eph pub][12-byte IV][ciphertext+tag]`.
-AES-GCM is performed by `CryptoVaultAES`.
-
-```kotlin
-val encryptedBytes = cryptoVaultEC.encrypt(
+// ECIES (encrypt to a public key)
+val encryptedBytes = ec.encrypt(
     recipientPublicKeyBytes = key.public.encoded,
     plainTextBytes = plainTextBytes,
 )
-val decryptedBytes = cryptoVaultEC.decrypt(
+val decryptedBytes = ec.decrypt(
     recipientPrivateKeyBytes = key.private.encoded,
     encryptedBytes = encryptedBytes,
 )
+
+// ECDH + HKDF, then AES yourself
+val alice = ec.generateKey()
+val bob = ec.generateKey()
+val shared = ec.generateSharedSecret(
+    ephemeralPrivateKeyBytes = alice.private.encoded,
+    recipientPublicKeyBytes = bob.public.encoded,
+)
+val aesKey = ec.deriveAESKey(sharedSecretBytes = shared)
 ```
 
-### Key exchange (ECDH + HKDF)
+#### Possible exceptions
+
+| Code | When |
+|------|------|
+| `INTEGRITY_CHECK_FAILED` | ECIES decrypt: GCM data was changed |
+| `UNKNOWN` | Bad keys, bad envelope, or other crypto failure |
+
+`verifySignature` returns `false` for a bad signature. Setup errors throw `UNKNOWN`.
+
+### Android Keystore (`CryptoVaultECAndroidKeyStore`)
+
+No `encrypt`/`decrypt` here (private key is not exportable). Use ECDH + `deriveAESKey` + `CryptoVaultAES`.
+
+#### Parameters
+
+| Parameter | Meaning | Common / allowed values |
+|-----------|---------|-------------------------|
+| `keyStoreAlias` | Unique Keystore name | Non-blank string |
+| `strongBoxBacked` | Ask for StrongBox | `false` (default), `true` |
+| `keyGenParameterSpecBuilder` | Extra Keystore options | Lambda on builder |
+| `ephemeralPrivateKey` / `recipientPublicKey` | ECDH key objects | From `generateKey` / `getKey` |
+| `sharedSecretBytes` / `saltBytes` / `infoBytes` | Same as software HKDF | Same defaults |
 
 ```kotlin
-val aliceKey = cryptoVaultEC.generateKey()
-val bobKey = cryptoVaultEC.generateKey()
+import com.fadlurahmanfdev.crypto_vault.api.ec.CryptoVaultECAndroidKeyStore
 
-val aliceSharedSecret = cryptoVaultEC.generateSharedSecret(
-    ephemeralPrivateKeyBytes = aliceKey.private.encoded,
-    recipientPublicKeyBytes = bobKey.public.encoded,
-)
-val aesKey = cryptoVaultEC.deriveAESKey(sharedSecretBytes = aliceSharedSecret)
-// Then encrypt with CryptoVaultAES.create().encrypt(secretKey = aesKey, ...)
+val ecKs = CryptoVaultECAndroidKeyStore.create()
+val key = ecKs.generateKey(keyStoreAlias = "example_ec")
+val loaded = ecKs.getKey("example_ec")
 ```
+
+#### Possible exceptions
+
+| Code | When |
+|------|------|
+| `KEY_NOT_FOUND` | Alias missing in `getKey` |
+| `KEY_TYPE_MISMATCH` | Alias exists but is not EC |
+| `STRONG_BOX_NOT_SUPPORTED` | StrongBox requested but missing |
+| `UNKNOWN` | Other Keystore / ECDH / HKDF failure |
 
 ---
 
 ## ED25519
 
-Software ED25519 signing via BouncyCastle.
+Software ED25519 signing via BouncyCastle. Keys are raw bytes in `CryptoVaultKeyPair` (not JCA `KeyPair`).
+
+#### Parameters
+
+| Parameter | Meaning | Common / allowed values |
+|-----------|---------|-------------------------|
+| `privateKeyBytes` | Raw ED25519 private key | From `generateKey().privateKeyBytes` |
+| `publicKeyBytes` | Raw ED25519 public key | From `generateKey().publicKeyBytes` |
+| `plainTextBytes` | Data to sign / verify | Any byte array |
+| `signatureBytes` | Signature from `generateSignature` | Fixed-size ED25519 signature |
 
 ```kotlin
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultED25519
-```
+import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 
-```kotlin
-val cryptoVaultED25519 = CryptoVaultED25519()
-val key = cryptoVaultED25519.generateKey()
+val ed = CryptoVaultED25519.create()
+val key = ed.generateKey()
 
-val signature = cryptoVaultED25519.generateSignature(
-    privateKeyBytes = key.private.encoded,
-    plainText = "Passw0rd!",
+val signatureBytes = ed.generateSignature(
+    privateKeyBytes = key.privateKeyBytes,
+    plainTextBytes = "Passw0rd!".toByteArray(),
 )
-val isValid = cryptoVaultED25519.verifySignature(
-    publicKeyBytes = key.public.encoded,
-    plainText = "Passw0rd!",
-    signature = signature,
-)
-```
-
----
-
-## Custom symmetric crypto
-
-`CryptoVaultCustomKeyVault` supports algorithms such as AES, ChaCha20, DES, and 3DES with custom transformations.
-
-```kotlin
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultCustomKeyVault
-import com.fadlurahmanfdev.crypto_vault.core.enum.CryptoVaultAlgorithm
-import com.fadlurahmanfdev.crypto_vault.core.enum.CryptoVaultBlockMode
-import com.fadlurahmanfdev.crypto_vault.core.enum.CryptoVaultPadding
-```
-
-```kotlin
-val customVault = CryptoVaultCustomKeyVault()
-val transformation = "${CryptoVaultAlgorithm.ChaCha20}/${CryptoVaultBlockMode.Poly1305}/${CryptoVaultPadding.NoPadding}"
-
-if (customVault.isSupported(transformation)) {
-    val key = customVault.generateKey(CryptoVaultAlgorithm.ChaCha20)
-    val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
-    val encryptedBytes = customVault.encrypt(
-        algorithm = CryptoVaultAlgorithm.ChaCha20,
-        encodedSecretKey = key,
-        transformation = transformation,
-        plainText = "Passw0rd!",
-        algorithmParameterSpec = javax.crypto.spec.IvParameterSpec(nonce),
-    )
-}
-```
-
----
-
-## Custom asymmetric crypto
-
-`CryptoVaultCustomAsymmetricVault` supports generic RSA/EC-style sign, verify, encrypt, and decrypt.
-
-```kotlin
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultCustomAsymmetricVault
-import com.fadlurahmanfdev.crypto_vault.core.enum.CryptoVaultAlgorithm
-import com.fadlurahmanfdev.crypto_vault.core.enum.CryptoVaultSignatureAlgorithm
-```
-
-```kotlin
-val customVault = CryptoVaultCustomAsymmetricVault()
-val key = customVault.generateKey(CryptoVaultAlgorithm.RSA, 2048)
-
-val signature = customVault.generateSignature(
-    privateKeyBytes = key.private.encoded,
-    plainText = "Passw0rd!",
-    algorithm = CryptoVaultAlgorithm.RSA,
-    signatureAlgorithm = CryptoVaultSignatureAlgorithm.SHA256withRSA,
+val isValid = ed.verifySignature(
+    publicKeyBytes = key.publicKeyBytes,
+    plainTextBytes = "Passw0rd!".toByteArray(),
+    signatureBytes = signatureBytes,
 )
 ```
 
----
-
-## Migration guide (v1.x → v2.0)
-
-### Package imports
-
-| Before (v1.x) | After (v2.0 recommended) | Still supported |
-|---------------|----------------------------|-----------------|
-| Legacy monolithic AES API | `com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES` / `CryptoVaultAESAndroidKeyStore` | Removed |
-| Legacy monolithic RSA API + RSA enums | `com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSA` / `CryptoVaultRSAAndroidKeyStore` | Removed |
-| `com.fadlurahmanfdev.crypto_vault.enums.*` | `com.fadlurahmanfdev.crypto_vault.core.enum.*` | `enum.*` and `enums.*` typealiases |
-| `com.fadlurahmanfdev.crypto_vault.enum.*` | `com.fadlurahmanfdev.crypto_vault.core.enum.*` | `enum.*` typealias |
-| `com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException` | `com.fadlurahmanfdev.crypto_vault.core.exception.CryptoVaultException` | `exception.*` typealias |
-| `com.fadlurahmanfdev.crypto_vault.data.model.CryptoVaultKey` | `com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKey` | — |
-| `com.fadlurahmanfdev.crypto_vault.internal.base.*` | `com.fadlurahmanfdev.crypto_vault.api.base.*` | `internal.base.*` typealias |
-
-### EC encryption
-
-| Before                                        | After                                      |
-|-----------------------------------------------|--------------------------------------------|
-| `CryptoVaultECTransformation.ECIESwithAESCBC` | `CryptoVaultECTransformation.ECDH_AES_GCM` |
-
-v2.0 uses ephemeral ECDH + SHA-256 KDF + AES-GCM. Ciphertext produced by v1.x ECIES is **not** compatible with v2.0 decrypt.
-
-### AES Keystore custom IV
-
-`CryptoVaultAESAndroidKeyStore.encrypt` always uses a Cipher-generated IV (randomized encryption).
-Do not pass a caller IV for Keystore encrypt. For custom IV software paths, use
-`CryptoVaultAES.encrypt(..., algorithmParameterSpec = ...)`.
-
-### Signature verification
-
-`verifySignature` now returns the actual result of `Signature.verify()`. Previously some implementations always returned `true` when no exception was thrown.
-
-### Exception model
-
-`CryptoVaultException` lives in `core.exception` and is thrown by public APIs instead of returning `null` on failure.
-
-```kotlin
-import com.fadlurahmanfdev.crypto_vault.core.exception.CryptoVaultException
-
-data class CryptoVaultException(
-    val code: String,
-    override val message: String? = null,
-    override val cause: Throwable? = null,
-)
-```
-
-Common error codes:
+#### Possible exceptions
 
 | Code | When |
 |------|------|
-| `STRONG_BOX_NOT_SUPPORTED` | StrongBox was requested but the device does not support it |
-| `INVALID_KEY_SIZE` | AES key size is not 128/256, or RSA key size is not 2048/3072/4096 |
-| `INVALID_KEY_ALIAS` | Keystore alias is blank |
-| `KEY_PERMANENTLY_INVALIDATED` | Android Keystore key was permanently invalidated |
-| `USER_NOT_AUTHENTICATED` | Keystore key requires user authentication first |
-| `INTEGRITY_CHECK_FAILED` | GCM authentication failed (tampered ciphertext/IV) |
-| `INVALID_BLOCK_MODE` | Decrypt could not map the given block mode to a parameter spec |
-| `KEY_TYPE_MISMATCH` | Keystore alias exists but is not the expected key algorithm/type |
-| `KEY_NOT_FOUND` | Keystore alias does not exist or key material is missing |
-| `UNKNOWN` | Unexpected Keystore or crypto failure |
-| `UNSUPPORTED_EC_TRANSFORMATION` | EC encrypt/decrypt called with an unsupported transformation |
+| `UNKNOWN` | Generate / sign / verify setup failure |
+
+`verifySignature` returns `false` for a bad signature (or some invalid key formats). Setup errors throw `UNKNOWN`.
+
+---
+
+## Key manager (`CryptoVaultKeyManager`)
+
+Shared helper for Keystore lookups across algorithms.
+
+| Method | Purpose |
+|--------|---------|
+| `isSupportStrongBox(context)` | Device has StrongBox? (`false` below API 28) |
+| `getKey(alias)` | Load a `SecretKey` by alias |
+| `getKeyPair(alias)` | Load a `KeyPair` by alias |
+| `isKeyExist(alias)` | Alias exists? |
+| `deleteKey(alias)` | Delete alias entry |
+
+#### Possible exceptions
+
+| Code | When |
+|------|------|
+| `KEY_NOT_FOUND` | `getKeyPair` cannot find private/public material |
+
+Other Keystore cast / access errors may still surface as normal JVM exceptions.
+
+```kotlin
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
+
+val keys = CryptoVaultKeyManager.create()
+val hasStrongBox = keys.isSupportStrongBox(context)
+```
+
+---
+
+## Certificate manager (`CryptoVaultCertificateManager`)
+
+Read certificates tied to Android Keystore entries.
+
+| Method | Purpose |
+|--------|---------|
+| `getCertificateAlias(certificate)` | Alias for a given certificate |
+| `getCertificate(alias)` | Certificate for an alias |
+| `getCertificateChain(alias)` | Certificate chain for an alias |
+
+```kotlin
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultCertificateManager
+
+val certs = CryptoVaultCertificateManager.create()
+val certificate = certs.getCertificate("example_rsa")
+```
+
+Failures usually come from the platform Keystore API (for example missing alias). Prefer checking `isKeyExist` first when you use `CryptoVaultKeyManager`.
+
+---
+
+## Models
+
+### `EncryptedData`
+
+Returned by AES encrypt paths that include an IV.
+
+| Field | Meaning |
+|-------|---------|
+| `encryptedBytes` | Ciphertext (GCM includes the auth tag) |
+| `ivBytes` | IV used for encrypt; required for decrypt; not secret |
+
+### `CryptoVaultKeyPair`
+
+Used by ED25519.
+
+| Field | Meaning |
+|-------|---------|
+| `privateKeyBytes` | Raw private key |
+| `publicKeyBytes` | Raw public key |
+
+---
+
+## Migration notes (v1.x → v2.0)
+
+- Prefer `api.aes` / `api.rsa` / `api.ec` / `api.ed25519` packages and `ClassName.create()`.
+- `CryptoVaultException` lives in `com.fadlurahmanfdev.crypto_vault.exception`.
+- AES Keystore encrypt always uses a Cipher-made IV (no caller IV).
+- EC software encrypt is ECIES-style (ephemeral ECDH + **HKDF-SHA256** + AES-GCM). Old v1 ECIES ciphertext is **not** compatible.
+- Custom vault / old enum packages from older docs are removed; use the AES/RSA/EC/ED25519 APIs above.
+- Signature verify returns the real boolean from `Signature.verify()` / ED25519 verify.
 
 ---
 
 ## Sample app
 
-The `app` module demonstrates every public vault feature. Run it from Android Studio or:
+The `app` module shows every public vault feature. Run from Android Studio or:
 
 ```bash
 ./gradlew :app:installDebug

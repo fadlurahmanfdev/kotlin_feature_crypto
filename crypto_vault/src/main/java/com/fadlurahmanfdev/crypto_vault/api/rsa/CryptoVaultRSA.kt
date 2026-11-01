@@ -48,7 +48,7 @@ open class CryptoVaultRSA(
     /**
      * Rebuilds an RSA [PublicKey] from X.509 encoded bytes.
      *
-     * @param key Raw X.509 public key bytes.
+     * @param publicKeyBytes Raw X.509 encoded public key bytes.
      * @return Parsed public key.
      * @throws CryptoVaultException with code `UNKNOWN` when parsing fails.
      */
@@ -57,7 +57,7 @@ open class CryptoVaultRSA(
     /**
      * Rebuilds an RSA [PrivateKey] from PKCS#8 encoded bytes.
      *
-     * @param key Raw PKCS#8 private key bytes.
+     * @param privateKeyBytes Raw PKCS#8 encoded private key bytes.
      * @return Parsed private key.
      * @throws CryptoVaultException with code `UNKNOWN` when parsing fails.
      */

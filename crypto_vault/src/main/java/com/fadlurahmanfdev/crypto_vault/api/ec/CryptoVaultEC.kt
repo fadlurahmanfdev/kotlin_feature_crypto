@@ -1,24 +1,30 @@
 package com.fadlurahmanfdev.crypto_vault.api.ec
 
 import com.fadlurahmanfdev.crypto_vault.domain.contracts.ECOperation
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.internal.ec.DefaultECOperation
 import com.fadlurahmanfdev.crypto_vault.internal.ec.EcTransformation
 import java.security.KeyPair
 import javax.crypto.SecretKey
 
 /**
- * Elliptic-curve vault for ECDSA signing, ECIES hybrid encryption, and ECDH key exchange.
+ * Software elliptic-curve vault for ECDSA signing, ECIES hybrid encryption, and ECDH key exchange.
  *
- * Software keys default to NIST P-256. AES-GCM inside ECIES is delegated to
+ * Keys use NIST P-256 (`secp256r1`). AES-GCM inside ECIES is done by
  * [com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES].
  *
- * Keystore-backed keys are available via [CryptoVaultECAndroidKeyStore].
+ * For Android Keystore EC keys, use [CryptoVaultECAndroidKeyStore].
+ *
+ * Use [create] for the default implementation.
  */
 open class CryptoVaultEC internal constructor(
     private val operation: ECOperation,
 ) {
 
     companion object {
+        /**
+         * Creates a [CryptoVaultEC] with the default software implementation.
+         */
         fun create(): CryptoVaultEC {
             return CryptoVaultEC(
                 operation = DefaultECOperation.create(),
@@ -26,10 +32,24 @@ open class CryptoVaultEC internal constructor(
         }
     }
 
-    /** Generates a software EC P-256 key pair. */
+    /**
+     * Generates a software EC P-256 key pair.
+     *
+     * @return Exportable EC key pair. Private key is PKCS#8 encoded; public key is X.509 encoded.
+     * @throws CryptoVaultException with code `UNKNOWN` when generation fails.
+     */
     open fun generateKey(): KeyPair = operation.generateKey()
 
-    /** Signs [plainTextBytes] with raw private key bytes (default `SHA256withECDSA`). */
+    /**
+     * Signs [plainTextBytes] with raw EC private key bytes.
+     *
+     * @param privateKeyBytes PKCS#8 encoded EC private key (for example `key.private.encoded`).
+     * @param plainTextBytes Data to sign (any bytes; not limited to UTF-8 text).
+     * @param signatureAlgorithm JCA signature name. Default and preferred value is
+     *        `"SHA256withECDSA"`. Other Android/JCA ECDSA names may work; unsupported names fail.
+     * @return Signature bytes.
+     * @throws CryptoVaultException with code `UNKNOWN` when signing fails.
+     */
     open fun generateSignature(
         privateKeyBytes: ByteArray,
         plainTextBytes: ByteArray,
@@ -40,7 +60,18 @@ open class CryptoVaultEC internal constructor(
         signatureAlgorithm = signatureAlgorithm,
     )
 
-    /** Verifies [signatureBytes] for [plainTextBytes] using raw public key bytes. */
+    /**
+     * Verifies [signatureBytes] for [plainTextBytes] with raw EC public key bytes.
+     *
+     * Returns `false` when the signature does not match. Bad setup throws [CryptoVaultException].
+     *
+     * @param publicKeyBytes X.509 encoded EC public key (for example `key.public.encoded`).
+     * @param signatureBytes Signature from [generateSignature].
+     * @param plainTextBytes Same data that was signed.
+     * @param signatureAlgorithm Same algorithm used for signing. Default `"SHA256withECDSA"`.
+     * @return `true` when the signature is valid.
+     * @throws CryptoVaultException with code `UNKNOWN` when verification cannot be set up.
+     */
     open fun verifySignature(
         publicKeyBytes: ByteArray,
         signatureBytes: ByteArray,
@@ -54,11 +85,19 @@ open class CryptoVaultEC internal constructor(
     )
 
     /**
-     * ECIES-style encrypt for [recipientPublicKeyBytes].
+     * Encrypts [plainTextBytes] for a recipient public key (ECIES-style hybrid encryption).
      *
-     * Generates an ephemeral P-256 key, runs ECDH, derives an AES key with HKDF-SHA256,
-     * encrypts with AES-GCM via CryptoVaultAES, and returns the envelope:
-     * `[4-byte eph pub length][eph pub][12-byte IV][ciphertext+tag]`.
+     * Steps: make a one-time (ephemeral) P-256 key → ECDH with the recipient public key →
+     * HKDF-SHA256 → AES-256-GCM via CryptoVaultAES → pack one byte envelope.
+     *
+     * Envelope layout:
+     * `[4-byte big-endian ephemeral public key length][ephemeral public key][12-byte IV][ciphertext+tag]`.
+     *
+     * @param recipientPublicKeyBytes X.509 encoded recipient EC public key.
+     * @param plainTextBytes Data to encrypt.
+     * @return Packed envelope bytes. Store and send this whole array; decrypt needs the matching
+     *         recipient private key.
+     * @throws CryptoVaultException with code `UNKNOWN` when packing or crypto fails.
      */
     open fun encrypt(
         recipientPublicKeyBytes: ByteArray,
@@ -69,7 +108,13 @@ open class CryptoVaultEC internal constructor(
     )
 
     /**
-     * Decrypts an ECIES envelope produced by [encrypt] using the recipient private key bytes.
+     * Decrypts an envelope from [encrypt].
+     *
+     * @param recipientPrivateKeyBytes PKCS#8 encoded recipient EC private key.
+     * @param encryptedBytes Full envelope from [encrypt] (not ciphertext alone).
+     * @return Decrypted plaintext bytes.
+     * @throws CryptoVaultException with code `INTEGRITY_CHECK_FAILED` when GCM detects tampering,
+     *         or `UNKNOWN` when the envelope is invalid or decrypt fails.
      */
     open fun decrypt(
         recipientPrivateKeyBytes: ByteArray,
@@ -79,7 +124,16 @@ open class CryptoVaultEC internal constructor(
         encryptedBytes = encryptedBytes,
     )
 
-    /** Derives a shared secret via ECDH from local private and remote public key bytes. */
+    /**
+     * Runs ECDH and returns the raw shared secret bytes.
+     *
+     * Use this for Alice/Bob key exchange. For one-shot encrypt-to-public-key, prefer [encrypt].
+     *
+     * @param ephemeralPrivateKeyBytes PKCS#8 encoded local EC private key.
+     * @param recipientPublicKeyBytes X.509 encoded remote EC public key.
+     * @return Shared secret bytes (not an AES key yet; pass to [deriveAESKey]).
+     * @throws CryptoVaultException with code `UNKNOWN` when agreement fails.
+     */
     open fun generateSharedSecret(
         ephemeralPrivateKeyBytes: ByteArray,
         recipientPublicKeyBytes: ByteArray,
@@ -89,10 +143,17 @@ open class CryptoVaultEC internal constructor(
     )
 
     /**
-     * Derives a 256-bit AES key from an ECDH shared secret using HKDF-SHA256.
+     * Turns an ECDH shared secret into a 256-bit AES key with HKDF-SHA256.
      *
-     * @param saltBytes Optional salt (empty by default).
-     * @param infoBytes Application/context info for domain separation.
+     * Both sides must use the same [saltBytes] and [infoBytes] to get the same key.
+     *
+     * @param sharedSecretBytes Output of [generateSharedSecret].
+     * @param saltBytes Optional salt. Default is empty bytes. Use a shared random salt when you can.
+     * @param infoBytes Context string for domain separation. Default is
+     *        `"CryptoVaultEC-AES-256-GCM"` as UTF-8 bytes. Change only if both sides agree.
+     * @return AES [SecretKey] (32 bytes). Use with
+     *         [com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES].
+     * @throws CryptoVaultException with code `UNKNOWN` when derivation fails.
      */
     open fun deriveAESKey(
         sharedSecretBytes: ByteArray,

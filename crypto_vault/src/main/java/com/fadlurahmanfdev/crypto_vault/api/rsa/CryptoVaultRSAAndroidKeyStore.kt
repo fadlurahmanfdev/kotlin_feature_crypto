@@ -87,6 +87,7 @@ open class CryptoVaultRSAAndroidKeyStore(
     /**
      * Loads an RSA [PrivateKey] from Android Keystore by alias.
      *
+     * @param keyStoreAlias Alias used when the key was generated.
      * @return The private key, or `null` if the alias does not exist.
      */
     open fun getPrivateKey(keyStoreAlias: String): PrivateKey? =
@@ -95,6 +96,7 @@ open class CryptoVaultRSAAndroidKeyStore(
     /**
      * Loads an RSA [PublicKey] from Android Keystore by alias.
      *
+     * @param keyStoreAlias Alias used when the key was generated.
      * @return The public key, or `null` if the alias does not exist.
      */
     open fun getPublicKey(keyStoreAlias: String): PublicKey? =
@@ -102,16 +104,26 @@ open class CryptoVaultRSAAndroidKeyStore(
 
     /**
      * Returns whether an entry exists for [keyStoreAlias] in Android Keystore.
+     *
+     * @param keyStoreAlias Alias to check.
+     * @return `true` when the alias exists.
      */
     open fun isKeyExist(keyStoreAlias: String): Boolean = operation.isKeyExist(keyStoreAlias)
 
     /**
      * Deletes the Keystore entry for [keyStoreAlias] if it exists.
+     *
+     * @param keyStoreAlias Alias to delete.
      */
     open fun deleteKey(keyStoreAlias: String) = operation.deleteKey(keyStoreAlias)
 
     /**
      * Returns whether this device supports StrongBox Keystore.
+     *
+     * Requires API 28+.
+     *
+     * @param context App context used to query system features.
+     * @return `true` when StrongBox is available.
      */
     @RequiresApi(Build.VERSION_CODES.P)
     open fun isSupportStrongBox(context: Context): Boolean =
@@ -142,7 +154,16 @@ open class CryptoVaultRSAAndroidKeyStore(
     )
 
     /**
-     * Encrypts [plainTextBytes] with a caller-supplied [algorithmParameterSpec].
+     * Encrypts [plainTextBytes] with a caller-supplied [algorithmParameterSpec] (for example OAEP).
+     *
+     * @param publicKey Keystore public key from [generateKey] or [getPublicKey].
+     * @param plainTextBytes Data to encrypt.
+     * @param blockMode JCA block-mode segment. Prefer `"ECB"`.
+     * @param padding JCA cipher padding. Prefer `"OAEPWithSHA-256AndMGF1Padding"`.
+     * @param algorithmParameterSpec Spec such as `OAEPParameterSpec`.
+     * @return Ciphertext bytes.
+     * @throws CryptoVaultException with code `KEY_PERMANENTLY_INVALIDATED`,
+     *         `USER_NOT_AUTHENTICATED`, or `UNKNOWN`.
      */
     open fun encrypt(
         publicKey: PublicKey,
@@ -161,6 +182,12 @@ open class CryptoVaultRSAAndroidKeyStore(
     /**
      * Decrypts [encryptedBytes] with an Android Keystore RSA private key.
      *
+     * @param privateKey Keystore private key from [generateKey] or [getPrivateKey].
+     * @param encryptedBytes Ciphertext from [encrypt].
+     * @param blockMode Same block mode used for encryption. Prefer `"ECB"`.
+     * @param padding Same padding used for encryption. Prefer
+     *        `"OAEPWithSHA-256AndMGF1Padding"`.
+     * @return Decrypted plaintext bytes.
      * @throws CryptoVaultException with code `KEY_PERMANENTLY_INVALIDATED`,
      *         `USER_NOT_AUTHENTICATED`, or `UNKNOWN`.
      */
@@ -178,6 +205,15 @@ open class CryptoVaultRSAAndroidKeyStore(
 
     /**
      * Decrypts [encryptedBytes] with a caller-supplied [algorithmParameterSpec].
+     *
+     * @param privateKey Keystore private key from [generateKey] or [getPrivateKey].
+     * @param encryptedBytes Ciphertext.
+     * @param blockMode Same block mode used for encryption. Prefer `"ECB"`.
+     * @param padding Same padding used for encryption.
+     * @param algorithmParameterSpec Spec used (or compatible with) encryption.
+     * @return Decrypted plaintext bytes.
+     * @throws CryptoVaultException with code `KEY_PERMANENTLY_INVALIDATED`,
+     *         `USER_NOT_AUTHENTICATED`, or `UNKNOWN`.
      */
     open fun decrypt(
         privateKey: PrivateKey,
@@ -196,9 +232,13 @@ open class CryptoVaultRSAAndroidKeyStore(
     /**
      * Signs [plainTextBytes] with an Android Keystore RSA private key.
      *
-     * Prefer `"SHA256withRSA"` or `"SHA256withRSA/PSS"` depending on the signatureBytes padding used
-     * when the key was generated.
+     * Prefer `"SHA256withRSA/PSS"` when the key was generated with PSS (default), or
+     * `"SHA256withRSA"` when the key used PKCS#1 signature padding.
      *
+     * @param privateKey Keystore private key from [generateKey] or [getPrivateKey].
+     * @param plainTextBytes Data to sign.
+     * @param signatureAlgorithm JCA signature algorithm name. Default `"SHA256withRSA/PSS"`.
+     * @return Signature bytes.
      * @throws CryptoVaultException with code `KEY_PERMANENTLY_INVALIDATED`,
      *         `USER_NOT_AUTHENTICATED`, or `UNKNOWN`.
      */
@@ -215,8 +255,14 @@ open class CryptoVaultRSAAndroidKeyStore(
     /**
      * Verifies [signatureBytes] for [plainTextBytes] with an Android Keystore RSA public key.
      *
-     * Returns `false` when the signatureBytes does not match. Unexpected setup failures throw
-     * [CryptoVaultException].
+     * Returns `false` when the signature does not match. Bad setup throws [CryptoVaultException].
+     *
+     * @param publicKey Matching Keystore public key.
+     * @param signatureBytes Signature from [sign].
+     * @param plainTextBytes Same data that was signed.
+     * @param signatureAlgorithm Same algorithm used for signing. Default `"SHA256withRSA/PSS"`.
+     * @return `true` when the signature is valid.
+     * @throws CryptoVaultException with code `UNKNOWN` when verification cannot be set up.
      */
     open fun verify(
         publicKey: PublicKey,
@@ -230,3 +276,4 @@ open class CryptoVaultRSAAndroidKeyStore(
         signatureAlgorithm = signatureAlgorithm,
     )
 }
+
