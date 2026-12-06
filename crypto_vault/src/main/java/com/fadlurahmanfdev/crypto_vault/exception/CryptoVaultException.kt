@@ -15,6 +15,7 @@ package com.fadlurahmanfdev.crypto_vault.exception
  * - `KEY_TYPE_MISMATCH` — Keystore alias exists but is not the expected key type
  * - `KEY_NOT_FOUND` — Keystore alias does not exist or key material is missing
  * - `INVALID_BLOCK_MODE` — AES block mode is not supported for that call
+ * - `ALGORITHM_NOT_SUPPORTED` — algorithm needs a newer Android version (Ed25519 / X25519 Keystore need API 33)
  *
  * @param code Short machine-readable error id (see list above).
  * @param message Human-readable error text.

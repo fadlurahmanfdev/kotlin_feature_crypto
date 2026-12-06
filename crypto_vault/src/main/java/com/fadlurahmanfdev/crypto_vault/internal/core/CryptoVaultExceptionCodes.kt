@@ -20,6 +20,7 @@ internal object CryptoVaultExceptionCodes {
     const val KEY_TYPE_MISMATCH = "KEY_TYPE_MISMATCH"
     const val KEY_NOT_FOUND = "KEY_NOT_FOUND"
     const val INVALID_BLOCK_MODE = "INVALID_BLOCK_MODE"
+    const val ALGORITHM_NOT_SUPPORTED = "ALGORITHM_NOT_SUPPORTED"
 
     fun strongBoxNotSupported(message: String?, cause: Throwable? = null): CryptoVaultException =
         CryptoVaultException(
@@ -94,6 +95,13 @@ internal object CryptoVaultExceptionCodes {
     fun invalidBlockMode(message: String?, cause: Throwable? = null): CryptoVaultException =
         CryptoVaultException(
             code = INVALID_BLOCK_MODE,
+            message = message,
+            cause = cause,
+        )
+
+    fun algorithmNotSupported(message: String?, cause: Throwable? = null): CryptoVaultException =
+        CryptoVaultException(
+            code = ALGORITHM_NOT_SUPPORTED,
             message = message,
             cause = cause,
         )

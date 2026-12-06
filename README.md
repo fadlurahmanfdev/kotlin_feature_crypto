@@ -9,7 +9,7 @@ If you find my apps, libraries, or plugins helpful and would like to support the
 
 ---
 
-Android Kotlin cryptography SDK for AES, RSA, EC, and ED25519. Keys can be generated in software or inside Android Keystore (TEE / StrongBox when supported).
+Android Kotlin cryptography SDK for AES, RSA, EC, ED25519, and X25519. Keys can be generated in software or inside Android Keystore (TEE / StrongBox when supported). Ed25519 and X25519 Keystore keys require API 33 and are not available in StrongBox.
 
 - **Min SDK:** 24
 - **Current version:** `2.0.0`
@@ -34,7 +34,8 @@ Library code consumers use lives under `com.fadlurahmanfdev.crypto_vault`:
 | `api.aes` | `CryptoVaultAES`, `CryptoVaultAESAndroidKeyStore` |
 | `api.rsa` | `CryptoVaultRSA`, `CryptoVaultRSAAndroidKeyStore` |
 | `api.ec` | `CryptoVaultEC`, `CryptoVaultECAndroidKeyStore` |
-| `api.ed25519` | `CryptoVaultED25519` |
+| `api.ed25519` | `CryptoVaultED25519`, `CryptoVaultED25519AndroidKeyStore` |
+| `api.x25519` | `CryptoVaultX25519AndroidKeyStore` |
 | `exception` | `CryptoVaultException` |
 | `model` | `EncryptedData`, `CryptoVaultKeyPair` |
 
@@ -81,6 +82,7 @@ try {
 | `INVALID_BLOCK_MODE` | AES call used a block mode this helper cannot map (often not GCM/CBC) |
 | `KEY_TYPE_MISMATCH` | Keystore alias exists but is not the expected key type |
 | `KEY_NOT_FOUND` | Keystore alias missing, or key material not found |
+| `ALGORITHM_NOT_SUPPORTED` | Algorithm needs a newer Android version (Ed25519 / X25519 Keystore need API 33) |
 | `UNKNOWN` | Other crypto / Keystore failure |
 | `UNSUPPORTED_EC_TRANSFORMATION` | Legacy EC transformation error (kept for compatibility) |
 
@@ -469,6 +471,99 @@ val isValid = ed.verifySignature(
 
 `verifySignature` returns `false` for a bad signature (or some invalid key formats). Setup errors throw `UNKNOWN`.
 
+### Android Keystore (`CryptoVaultED25519AndroidKeyStore`)
+
+Ed25519 signing key inside Android Keystore. Requires API 33. The private key is not exportable. StrongBox does not support this curve; `strongBoxBacked = true` throws `STRONG_BOX_NOT_SUPPORTED`.
+
+Signing input must be at most 16 KiB. The key purpose is `SIGN | VERIFY` only, with digest `NONE` because Ed25519 hashes internally.
+
+#### Parameters
+
+| Parameter | Meaning | Common / allowed values |
+|-----------|---------|-------------------------|
+| `keyStoreAlias` | Unique Keystore name | Non-blank string |
+| `strongBoxBacked` | Ask for StrongBox | Must stay `false` |
+| `keyGenParameterSpecBuilder` | Extra Keystore options | Lambda on builder. Do not replace digest `NONE` |
+| `privateKey` / `publicKey` | Keystore key objects | From `generateKey` / `getKey` |
+| `plainTextBytes` | Data to sign / verify | At most 16384 bytes for `sign` |
+| `signatureBytes` | Signature from `sign` | 64-byte Ed25519 signature |
+
+```kotlin
+import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
+
+val edKs = CryptoVaultED25519AndroidKeyStore.create()
+val key = edKs.generateKey(keyStoreAlias = "example_ed25519")
+val signatureBytes = edKs.sign(
+    privateKey = key.private,
+    plainTextBytes = "Passw0rd!".toByteArray(),
+)
+val isValid = edKs.verify(
+    publicKey = key.public,
+    plainTextBytes = "Passw0rd!".toByteArray(),
+    signatureBytes = signatureBytes,
+)
+```
+
+#### Possible exceptions
+
+| Code | When |
+|------|------|
+| `INVALID_KEY_ALIAS` | Alias is blank |
+| `ALGORITHM_NOT_SUPPORTED` | Device is below API 33 |
+| `STRONG_BOX_NOT_SUPPORTED` | `strongBoxBacked` is `true` |
+| `KEY_NOT_FOUND` | Alias missing in `getKey` |
+| `KEY_TYPE_MISMATCH` | Alias exists but is not Ed25519 |
+| `KEY_PERMANENTLY_INVALIDATED` | Keystore key was invalidated |
+| `USER_NOT_AUTHENTICATED` | Key needs user auth before use |
+| `UNKNOWN` | Other Keystore failure, including input longer than 16 KiB |
+
+`verify` returns `false` for a bad signature.
+
+---
+
+## X25519
+
+Android Keystore X25519 key agreement. There is no software X25519 vault in this library. Requires API 33. X25519 keys cannot sign. StrongBox does not support this curve.
+
+Do not use the raw shared secret as an encryption key. Call `deriveAESKey`, then encrypt with `CryptoVaultAES`.
+
+#### Parameters
+
+| Parameter | Meaning | Common / allowed values |
+|-----------|---------|-------------------------|
+| `keyStoreAlias` | Unique Keystore name | Non-blank string |
+| `strongBoxBacked` | Ask for StrongBox | Must stay `false` |
+| `keyGenParameterSpecBuilder` | Extra Keystore options | Lambda on builder |
+| `privateKey` / `publicKey` | X25519 key objects | From `generateKey` / `getKey` |
+| `sharedSecretBytes` | Output of `generateSharedSecret` | Pass to `deriveAESKey` |
+| `saltBytes` / `infoBytes` | HKDF inputs | Default info is `"CryptoVaultX25519-AES-256-GCM"` |
+
+```kotlin
+import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
+
+val x25519 = CryptoVaultX25519AndroidKeyStore.create()
+val alice = x25519.generateKey(keyStoreAlias = "example_x25519_alice")
+val bob = x25519.generateKey(keyStoreAlias = "example_x25519_bob")
+val sharedSecret = x25519.generateSharedSecret(
+    privateKey = alice.private,
+    publicKey = bob.public,
+)
+val aesKey = x25519.deriveAESKey(sharedSecretBytes = sharedSecret)
+```
+
+#### Possible exceptions
+
+| Code | When |
+|------|------|
+| `INVALID_KEY_ALIAS` | Alias is blank |
+| `ALGORITHM_NOT_SUPPORTED` | Device is below API 33 |
+| `STRONG_BOX_NOT_SUPPORTED` | `strongBoxBacked` is `true` |
+| `KEY_NOT_FOUND` | Alias missing in `getKey` |
+| `KEY_TYPE_MISMATCH` | Alias exists but is not X25519 |
+| `KEY_PERMANENTLY_INVALIDATED` | Keystore key was invalidated |
+| `USER_NOT_AUTHENTICATED` | Key needs user auth before use |
+| `UNKNOWN` | Other Keystore / XDH / HKDF failure |
+
 ---
 
 ## Key manager (`CryptoVaultKeyManager`)
@@ -545,7 +640,7 @@ Used by ED25519.
 
 ## Migration notes (v1.x → v2.0)
 
-- Prefer `api.aes` / `api.rsa` / `api.ec` / `api.ed25519` packages and `ClassName.create()`.
+- Prefer `api.aes` / `api.rsa` / `api.ec` / `api.ed25519` / `api.x25519` packages and `ClassName.create()`.
 - `CryptoVaultException` lives in `com.fadlurahmanfdev.crypto_vault.exception`.
 - AES Keystore encrypt always uses a Cipher-made IV (no caller IV).
 - EC software encrypt is ECIES-style (ephemeral ECDH + **HKDF-SHA256** + AES-GCM). Old v1 ECIES ciphertext is **not** compatible.

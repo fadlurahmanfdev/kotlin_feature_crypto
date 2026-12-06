@@ -55,9 +55,15 @@ internal class DefaultECAndroidKeyStoreOperation internal constructor(
         keyGenParameterSpecBuilder: KeyGenParameterSpec.Builder.() -> Unit,
     ): KeyPair {
         val purposes =
-            KeyProperties.PURPOSE_SIGN or
-                KeyProperties.PURPOSE_VERIFY or
-                KeyProperties.PURPOSE_AGREE_KEY
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                KeyProperties.PURPOSE_SIGN or
+                    KeyProperties.PURPOSE_VERIFY or
+                    KeyProperties.PURPOSE_AGREE_KEY
+            } else {
+                KeyProperties.PURPOSE_SIGN or
+                        KeyProperties.PURPOSE_VERIFY
+            }
+
         val parameterSpec = KeyGenParameterSpec.Builder(keyStoreAlias, purposes).apply {
             setAlgorithmParameterSpec(ECGenParameterSpec(EcTransformation.CURVE_NAME))
             setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)

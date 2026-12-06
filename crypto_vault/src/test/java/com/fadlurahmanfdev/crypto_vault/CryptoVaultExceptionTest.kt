@@ -72,5 +72,9 @@ class CryptoVaultExceptionTest {
             CryptoVaultExceptionCodes.UNKNOWN,
             CryptoVaultExceptionCodes.unknown("msg").code,
         )
+        assertEquals(
+            CryptoVaultExceptionCodes.ALGORITHM_NOT_SUPPORTED,
+            CryptoVaultExceptionCodes.algorithmNotSupported("msg").code,
+        )
     }
 }

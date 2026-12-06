@@ -32,7 +32,7 @@ enum class AlgorithmCatalog(
     ),
     ED25519(
         title = "ED25519",
-        subtitle = "Edwards-curve digital signatures",
+        subtitle = "Ed25519 signatures and X25519 Keystore agreement",
         iconRes = R.drawable.ic_algorithm_ed25519,
         activityClass = ED25519ExampleActivity::class.java,
     ),
