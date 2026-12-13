@@ -1,13 +1,9 @@
 package com.fadlurahmanfdev.crypto_vault.model
 
 /**
- * Result of an AES encryption that returns both ciphertext and IV together.
+ * Result of an AES encryption. Both fields are needed to decrypt. The IV is not secret.
  *
- * Keep both fields. Decrypt needs the same [encryptedBytes] and [ivBytes] with the same key.
- *
- * @property encryptedBytes Ciphertext. For GCM this also includes the authentication tag.
- * @property ivBytes Initialization vector from the cipher. Required for decrypt. Not a secret,
- *           but must stay paired with [encryptedBytes].
+ * In GCM mode [encryptedBytes] ends with the 16-byte authentication tag.
  */
 data class EncryptedData(
     val encryptedBytes: ByteArray,
@@ -15,19 +11,9 @@ data class EncryptedData(
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-
-        other as EncryptedData
-
-        if (!encryptedBytes.contentEquals(other.encryptedBytes)) return false
-        if (!ivBytes.contentEquals(other.ivBytes)) return false
-
-        return true
+        if (other !is EncryptedData) return false
+        return encryptedBytes.contentEquals(other.encryptedBytes) && ivBytes.contentEquals(other.ivBytes)
     }
 
-    override fun hashCode(): Int {
-        var result = encryptedBytes.contentHashCode()
-        result = 31 * result + ivBytes.contentHashCode()
-        return result
-    }
+    override fun hashCode(): Int = 31 * encryptedBytes.contentHashCode() + ivBytes.contentHashCode()
 }

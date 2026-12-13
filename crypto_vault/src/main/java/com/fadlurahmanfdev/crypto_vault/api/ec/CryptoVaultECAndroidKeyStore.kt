@@ -1,109 +1,88 @@
 package com.fadlurahmanfdev.crypto_vault.api.ec
 
-import android.security.keystore.KeyGenParameterSpec
-import com.fadlurahmanfdev.crypto_vault.domain.contracts.ECDHAndroidKeyStoreOperation
+import android.os.Build
+import android.security.keystore.KeyProperties
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import com.fadlurahmanfdev.crypto_vault.internal.ec.DefaultECAndroidKeyStoreOperation
-import com.fadlurahmanfdev.crypto_vault.internal.ec.EcTransformation
+import com.fadlurahmanfdev.crypto_vault.internal.AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.internal.Curve25519
+import com.fadlurahmanfdev.crypto_vault.internal.Ecdh
+import com.fadlurahmanfdev.crypto_vault.internal.Keys
+import com.fadlurahmanfdev.crypto_vault.internal.signBytes
+import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.verifyBytes
+import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import java.security.KeyPair
-import java.security.PrivateKey
-import java.security.PublicKey
-import javax.crypto.SecretKey
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import javax.crypto.KeyAgreement
 
 /**
- * Android Keystore EC vault for P-256 keys used with ECDSA and ECDH.
- *
- * Private key bytes never leave the Keystore, so this class has no ECIES `encrypt`/`decrypt`.
- * Typical flow: [generateSharedSecret] → [deriveAESKey] → encrypt data with
- * [com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES].
- *
- * Key purposes default to `SIGN | VERIFY | AGREE_KEY`.
- *
- * Use [create] for the default implementation.
+ * EC P-256 with private keys that never leave Android Keystore. Public keys are X.509 DER,
+ * signatures DER-encoded ECDSA with SHA-256. Key agreement needs API 31.
  */
-open class CryptoVaultECAndroidKeyStore internal constructor(
-    private val operation: ECDHAndroidKeyStoreOperation,
-) {
+class CryptoVaultECAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {
-        /**
-         * Creates a [CryptoVaultECAndroidKeyStore] with the default Keystore implementation.
-         */
-        fun create(): CryptoVaultECAndroidKeyStore {
-            return CryptoVaultECAndroidKeyStore(
-                operation = DefaultECAndroidKeyStoreOperation.create(),
-            )
-        }
+        private const val ALGORITHM = "EC"
+
+        fun create(): CryptoVaultECAndroidKeyStore = CryptoVaultECAndroidKeyStore()
     }
 
-    /**
-     * Loads an EC [KeyPair] from Android Keystore by alias.
-     *
-     * @param keyStoreAlias Alias used when the key was generated. Must match an existing entry.
-     * @return Keystore-backed EC key pair.
-     * @throws CryptoVaultException with code `KEY_NOT_FOUND` when the alias does not exist,
-     *         or `KEY_TYPE_MISMATCH` when the entry is not an EC key.
-     */
-    open fun getKey(keyStoreAlias: String): KeyPair = operation.getKey(keyStoreAlias)
+    /** Creates a key pair under [keyStoreAlias], replacing any key already there, and returns its public key. */
+    fun generateKey(keyStoreAlias: String, protection: KeyProtection = KeyProtection()): ByteArray =
+        vaultCall("generate a Keystore EC key") {
+            var purposes = KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                purposes = purposes or KeyProperties.PURPOSE_AGREE_KEY
+            }
+            val spec = AndroidKeyStore.spec(keyStoreAlias, purposes, protection) {
+                setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)
+            }
+            AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec).public.encoded
+        }
 
-    /**
-     * Generates an EC P-256 key pair inside Android Keystore.
-     *
-     * Defaults: curve `secp256r1`, purposes `SIGN|VERIFY|AGREE_KEY`, digests SHA-256 and SHA-512,
-     * StrongBox off.
-     *
-     * @param keyStoreAlias Unique alias for the key entry.
-     * @param strongBoxBacked When `true` on API 28+, requests StrongBox. Throws
-     *        `STRONG_BOX_NOT_SUPPORTED` when StrongBox is unavailable.
-     * @param keyGenParameterSpecBuilder Extra [KeyGenParameterSpec.Builder] options after library
-     *        defaults (for example `setUserAuthenticationRequired(true)`).
-     * @return Non-exportable Android Keystore [KeyPair].
-     * @throws CryptoVaultException with code `STRONG_BOX_NOT_SUPPORTED` or `UNKNOWN`.
-     */
-    open fun generateKey(
+    fun getPublicKey(keyStoreAlias: String): ByteArray =
+        vaultCall("read the public key") { keyPair(keyStoreAlias).public.encoded }
+
+    fun sign(keyStoreAlias: String, data: ByteArray): ByteArray = vaultCall("sign with the Keystore EC key") {
+        signature().signBytes(keyPair(keyStoreAlias).private, data)
+    }
+
+    fun verify(keyStoreAlias: String, data: ByteArray, signatureBytes: ByteArray): Boolean =
+        vaultCall("verify with the Keystore EC key") {
+            val publicKey = Keys.publicKey(ALGORITHM, keyPair(keyStoreAlias).public.encoded)
+            signature().verifyBytes(publicKey, data, signatureBytes)
+        }
+
+    /** ECDH with the peer's public key, then HKDF-SHA256. Returns a 32-byte AES key. */
+    fun deriveAESKey(
         keyStoreAlias: String,
-        strongBoxBacked: Boolean = false,
-        keyGenParameterSpecBuilder: KeyGenParameterSpec.Builder.() -> Unit = {},
-    ): KeyPair = operation.generateKey(
-        keyStoreAlias = keyStoreAlias,
-        strongBoxBacked = strongBoxBacked,
-        keyGenParameterSpecBuilder = keyGenParameterSpecBuilder,
-    )
-
-    /**
-     * Runs ECDH with Keystore (or other) private/public key objects.
-     *
-     * @param ephemeralPrivateKey Local private key (often from [generateKey] / [getKey]).
-     * @param recipientPublicKey Remote public key (Keystore or software).
-     * @return Shared secret bytes. Pass to [deriveAESKey].
-     * @throws CryptoVaultException with code `UNKNOWN` when agreement fails.
-     */
-    open fun generateSharedSecret(
-        ephemeralPrivateKey: PrivateKey,
-        recipientPublicKey: PublicKey,
-    ): ByteArray = operation.generateSharedSecret(
-        ephemeralPrivateKey = ephemeralPrivateKey,
-        recipientPublicKey = recipientPublicKey,
-    )
-
-    /**
-     * Turns an ECDH shared secret into a 256-bit AES key with HKDF-SHA256.
-     *
-     * Both sides must use the same [saltBytes] and [infoBytes].
-     *
-     * @param sharedSecretBytes Output of [generateSharedSecret].
-     * @param saltBytes Optional salt. Default is empty bytes.
-     * @param infoBytes Context string for domain separation. Default is
-     *        `"CryptoVaultEC-AES-256-GCM"` as UTF-8 bytes.
-     * @return AES [SecretKey] (32 bytes) for use with CryptoVaultAES.
-     * @throws CryptoVaultException with code `UNKNOWN` when derivation fails.
-     */
-    open fun deriveAESKey(
-        sharedSecretBytes: ByteArray,
+        peerPublicKeyBytes: ByteArray,
         saltBytes: ByteArray = ByteArray(0),
-        infoBytes: ByteArray = EcTransformation.defaultHkdfInfoBytes(),
-    ): SecretKey = operation.deriveAESKey(
-        sharedSecretBytes = sharedSecretBytes,
-        saltBytes = saltBytes,
-        infoBytes = infoBytes,
-    )
+        infoBytes: ByteArray = Ecdh.EC_HKDF_INFO.toByteArray(),
+    ): ByteArray = vaultCall("derive a key with the Keystore EC key") {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            throw CryptoVaultException(
+                CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
+                "ECDH in Android Keystore requires API ${Build.VERSION_CODES.S}",
+            )
+        }
+        Ecdh.deriveKey(
+            KeyAgreement.getInstance("ECDH", AndroidKeyStore.PROVIDER),
+            keyPair(keyStoreAlias).private,
+            Keys.publicKey(ALGORITHM, peerPublicKeyBytes),
+            saltBytes,
+            infoBytes,
+        )
+    }
+
+    // Ed25519 and X25519 keys also report "EC", so they are excluded by their encoding.
+    private fun keyPair(alias: String): KeyPair =
+        AndroidKeyStore.keyPair(alias, "EC P-256") { encoded, algorithm ->
+            algorithm == ALGORITHM && !Curve25519.isEd25519(encoded) && !Curve25519.isX25519(encoded)
+        }
+
+    private fun signature() = Signature.getInstance("SHA256withECDSA")
 }

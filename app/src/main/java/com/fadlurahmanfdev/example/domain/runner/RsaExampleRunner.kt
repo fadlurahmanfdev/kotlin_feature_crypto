@@ -1,6 +1,5 @@
 package com.fadlurahmanfdev.example.domain.runner
 
-import android.util.Base64
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSA
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAAndroidKeyStore
 import com.fadlurahmanfdev.example.data.ExampleResult
@@ -11,113 +10,54 @@ class RsaExampleRunner(
     private val cryptoVaultRSAAndroidKeyStore: CryptoVaultRSAAndroidKeyStore =
         CryptoVaultRSAAndroidKeyStore.create(),
 ) {
+    private val plainText = "Passw0rd!"
+    private val keystoreAlias = "example_rsa"
 
-    fun runSimpleKeyEncryptDecryptSignVerify(): ExampleResult {
-        val plainText = "Passw0rd!"
-        val plainTextBytes = plainText.toByteArray()
-        val keyPair = cryptoVaultRSA.generateKey()
-        val encryptedBytes = cryptoVaultRSA.encrypt(
-            publicKey = keyPair.public,
-            plainTextBytes = plainTextBytes,
-        )
-        val decrypted = String(
-            cryptoVaultRSA.decrypt(
-                privateKey = keyPair.private,
-                encryptedBytes = encryptedBytes,
-            ),
-        )
-        val signatureBytes = cryptoVaultRSA.sign(
-            privateKey = keyPair.private,
-            plainTextBytes = plainTextBytes,
-        )
-        val isVerified = cryptoVaultRSA.verify(
-            publicKey = keyPair.public,
-            signatureBytes = signatureBytes,
-            plainTextBytes = plainTextBytes,
-        )
-        val encodedPrivateKey = Base64.encodeToString(keyPair.private.encoded, Base64.NO_WRAP)
-        val encodedPublicKey = Base64.encodeToString(keyPair.public.encoded, Base64.NO_WRAP)
-        val encodedEncryptedText = Base64.encodeToString(encryptedBytes, Base64.NO_WRAP)
-        val encodedSignature = Base64.encodeToString(signatureBytes, Base64.NO_WRAP)
-        return ExampleResult(
-            scenarioTitle = "RSA with software key pair",
-            lines = listOf(
-                ResultLine("plain text", plainText),
-                ResultLine("private key", encodedPrivateKey),
-                ResultLine("public key", encodedPublicKey),
-                ResultLine("encrypted text", encodedEncryptedText),
-                ResultLine("decrypted text", decrypted),
-                ResultLine("signature", encodedSignature),
-                ResultLine("signature verified", isVerified.toString()),
-                ResultLine("round-trip success", (plainText == decrypted).toString()),
-            ),
+    fun runSimpleKeyEncryptDecryptSignVerify(): ExampleResult = scenario("RSA with software key pair") {
+        val data = plainText.toByteArray()
+        val key = cryptoVaultRSA.generateKey()
+        val encrypted = cryptoVaultRSA.encrypt(key.publicKeyBytes, data)
+        val decrypted = String(cryptoVaultRSA.decrypt(key.privateKeyBytes, encrypted))
+        val signature = cryptoVaultRSA.sign(key.privateKeyBytes, data)
+        listOf(
+            ResultLine("plain text", plainText),
+            ResultLine("private key", key.privateKeyBytes.base64()),
+            ResultLine("public key", key.publicKeyBytes.base64()),
+            ResultLine("encrypted text", encrypted.base64()),
+            ResultLine("decrypted text", decrypted),
+            ResultLine("signature", signature.base64()),
+            ResultLine("signature verified", cryptoVaultRSA.verify(key.publicKeyBytes, data, signature).toString()),
+            ResultLine("round-trip success", (plainText == decrypted).toString()),
         )
     }
 
-    fun runKeystoreEncryptDecrypt(): ExampleResult {
-        val plainText = "Passw0rd!"
-        val plainTextBytes = plainText.toByteArray()
-        val keystoreAlias = "example_rsa"
-        cryptoVaultRSAAndroidKeyStore.deleteKey(keystoreAlias)
-        val keyPair = getOrCreateKeystoreKeyPair(keystoreAlias)
-        val encryptedBytes = cryptoVaultRSAAndroidKeyStore.encrypt(
-            publicKey = keyPair.public,
-            plainTextBytes = plainTextBytes,
-        )
-        val decrypted = String(
-            cryptoVaultRSAAndroidKeyStore.decrypt(
-                privateKey = keyPair.private,
-                encryptedBytes = encryptedBytes,
-            ),
-        )
-        val encodedEncryptedText = Base64.encodeToString(encryptedBytes, Base64.NO_WRAP)
-        return ExampleResult(
-            scenarioTitle = "RSA encrypt/decrypt via Android Keystore",
-            lines = listOf(
-                ResultLine("keystore alias", keystoreAlias),
-                ResultLine("plain text", plainText),
-                ResultLine("encrypted text", encodedEncryptedText),
-                ResultLine("decrypted text", decrypted),
-                ResultLine("round-trip success", (plainText == decrypted).toString()),
-            ),
+    fun runKeystoreEncryptDecrypt(): ExampleResult = scenario("RSA encrypt/decrypt via Android Keystore") {
+        cryptoVaultRSAAndroidKeyStore.generateKey(keystoreAlias)
+        val encrypted = cryptoVaultRSAAndroidKeyStore.encrypt(keystoreAlias, plainText.toByteArray())
+        val decrypted = String(cryptoVaultRSAAndroidKeyStore.decrypt(keystoreAlias, encrypted))
+        listOf(
+            ResultLine("keystore alias", keystoreAlias),
+            ResultLine("plain text", plainText),
+            ResultLine("encrypted text", encrypted.base64()),
+            ResultLine("decrypted text", decrypted),
+            ResultLine("round-trip success", (plainText == decrypted).toString()),
         )
     }
 
-    fun runKeystoreSignVerify(): ExampleResult {
-        val plainText = "Passw0rd!"
-        val plainTextBytes = plainText.toByteArray()
-        val keystoreAlias = "example_rsa"
-        val privateKey = cryptoVaultRSAAndroidKeyStore.getPrivateKey(keystoreAlias)
-            ?: error("Run the Keystore encrypt/decrypt example first to create the RSA key.")
-        val publicKey = cryptoVaultRSAAndroidKeyStore.getPublicKey(keystoreAlias)
-            ?: error("Run the Keystore encrypt/decrypt example first to create the RSA key.")
-        val signatureBytes = cryptoVaultRSAAndroidKeyStore.sign(
-            privateKey = privateKey,
-            plainTextBytes = plainTextBytes,
-        )
-        val isVerified = cryptoVaultRSAAndroidKeyStore.verify(
-            publicKey = publicKey,
-            signatureBytes = signatureBytes,
-            plainTextBytes = plainTextBytes,
-        )
-        val encodedSignature = Base64.encodeToString(signatureBytes, Base64.NO_WRAP)
-        return ExampleResult(
-            scenarioTitle = "RSA sign/verify via Android Keystore",
-            lines = listOf(
-                ResultLine("keystore alias", keystoreAlias),
-                ResultLine("plain text", plainText),
-                ResultLine("signature", encodedSignature),
-                ResultLine("signature verified", isVerified.toString()),
-            ),
-        )
-    }
-
-    private fun getOrCreateKeystoreKeyPair(keystoreAlias: String): java.security.KeyPair {
-        val existingPrivate = cryptoVaultRSAAndroidKeyStore.getPrivateKey(keystoreAlias)
-        val existingPublic = cryptoVaultRSAAndroidKeyStore.getPublicKey(keystoreAlias)
-        if (existingPrivate != null && existingPublic != null) {
-            return java.security.KeyPair(existingPublic, existingPrivate)
+    fun runKeystoreSignVerify(): ExampleResult = scenario("RSA sign/verify via Android Keystore") {
+        val data = plainText.toByteArray()
+        if (!cryptoVaultRSAAndroidKeyStore.isKeyExist(keystoreAlias)) {
+            cryptoVaultRSAAndroidKeyStore.generateKey(keystoreAlias)
         }
-        return cryptoVaultRSAAndroidKeyStore.generateKey(keyStoreAlias = keystoreAlias)
+        val signature = cryptoVaultRSAAndroidKeyStore.sign(keystoreAlias, data)
+        listOf(
+            ResultLine("keystore alias", keystoreAlias),
+            ResultLine("plain text", plainText),
+            ResultLine("signature", signature.base64()),
+            ResultLine(
+                "signature verified",
+                cryptoVaultRSAAndroidKeyStore.verify(keystoreAlias, data, signature).toString(),
+            ),
+        )
     }
 }

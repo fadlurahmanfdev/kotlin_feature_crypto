@@ -20,7 +20,7 @@ class ECExampleActivity : AlgorithmExampleActivity() {
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_ec,
             title = "ECDH key exchange",
-            desc = "Alice and Bob derive the same shared secret via ECDH, HKDF, then AES-GCM.",
+            desc = "Alice and Bob derive the same AES key via ECDH and HKDF, then use AES-GCM.",
             enum = "EC_KEY_EXCHANGE",
         ),
         FeatureModel(
@@ -34,7 +34,7 @@ class ECExampleActivity : AlgorithmExampleActivity() {
     override fun onClicked(item: FeatureModel) {
         val result = when (item.enum) {
             "EC_FULL_FLOW" -> runner.runFullFlow()
-            "EC_KEY_EXCHANGE" -> runner.runKeyExchange(this)
+            "EC_KEY_EXCHANGE" -> runner.runKeyExchange()
             "EC_KEY_EXCHANGE_VIA_KEYSTORE" -> runner.runKeyExchangeViaKeyStore(this)
             else -> return
         }

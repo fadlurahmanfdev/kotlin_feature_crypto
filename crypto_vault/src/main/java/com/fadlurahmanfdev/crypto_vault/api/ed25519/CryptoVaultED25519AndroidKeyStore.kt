@@ -1,120 +1,67 @@
 package com.fadlurahmanfdev.crypto_vault.api.ed25519
 
-import android.security.keystore.KeyGenParameterSpec
-import com.fadlurahmanfdev.crypto_vault.domain.contracts.ED25519AndroidKeyStoreOperation
+import android.security.keystore.KeyProperties
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import com.fadlurahmanfdev.crypto_vault.internal.ed25519.DefaultED25519AndroidKeyStoreOperation
+import com.fadlurahmanfdev.crypto_vault.internal.AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.internal.Curve25519
+import com.fadlurahmanfdev.crypto_vault.internal.signBytes
+import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import java.security.KeyPair
-import java.security.PrivateKey
-import java.security.PublicKey
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
 
 /**
- * Android Keystore Ed25519 vault for signing and verification.
- *
- * Requires API 33. The private key never leaves the Keystore. Ed25519 keys are sign-only:
- * do not reuse them for key agreement. StrongBox does not support this curve.
- *
- * Defaults: curve `ed25519`, purposes `SIGN | VERIFY`, digest `NONE` (Ed25519 hashes internally).
- * Signing input is limited to 16 KiB by Android KeyMint.
- *
- * Use [create] for the default implementation.
+ * Ed25519 with private keys that never leave Android Keystore (API 33, no StrongBox).
+ * Public keys are 32 raw bytes, the same format as [CryptoVaultED25519].
  */
-open class CryptoVaultED25519AndroidKeyStore internal constructor(
-    private val operation: ED25519AndroidKeyStoreOperation,
-) {
+class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {
-        /**
-         * Creates a [CryptoVaultED25519AndroidKeyStore] with the default Keystore implementation.
-         */
-        fun create(): CryptoVaultED25519AndroidKeyStore {
-            return CryptoVaultED25519AndroidKeyStore(
-                operation = DefaultED25519AndroidKeyStoreOperation.create(),
-            )
-        }
+        /** KeyMint rejects longer Ed25519 input. */
+        private const val MAX_SIGN_INPUT_BYTES = 16 * 1024
+
+        fun create(): CryptoVaultED25519AndroidKeyStore = CryptoVaultED25519AndroidKeyStore()
     }
 
-    /**
-     * Generates an Ed25519 key pair inside Android Keystore.
-     *
-     * @param keyStoreAlias Unique alias for the key entry. Must not be blank.
-     * @param strongBoxBacked Must stay `false`. StrongBox does not support Ed25519.
-     * @param keyGenParameterSpecBuilder Extra [KeyGenParameterSpec.Builder] options after library
-     *        defaults (for example `setUserAuthenticationRequired(true)`). Do not replace the
-     *        `NONE` digest.
-     * @return Non-exportable Android Keystore [KeyPair].
-     * @throws CryptoVaultException with code `INVALID_KEY_ALIAS`, `ALGORITHM_NOT_SUPPORTED`,
-     *         `STRONG_BOX_NOT_SUPPORTED`, or `UNKNOWN`.
-     */
-    open fun generateKey(
-        keyStoreAlias: String,
-        strongBoxBacked: Boolean = false,
-        keyGenParameterSpecBuilder: KeyGenParameterSpec.Builder.() -> Unit = {},
-    ): KeyPair = operation.generateKey(
-        keyStoreAlias = keyStoreAlias,
-        strongBoxBacked = strongBoxBacked,
-        keyGenParameterSpecBuilder = keyGenParameterSpecBuilder,
-    )
+    /** Creates a key pair under [keyStoreAlias], replacing any key already there, and returns its public key. */
+    fun generateKey(keyStoreAlias: String, protection: KeyProtection = KeyProtection()): ByteArray =
+        vaultCall("generate a Keystore Ed25519 key") {
+            AndroidKeyStore.requireAlias(keyStoreAlias)
+            Curve25519.requireKeystoreSupport(protection)
+            val spec = AndroidKeyStore.spec(
+                keyStoreAlias,
+                KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY,
+                protection,
+            ) {
+                setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
+                // Ed25519 hashes internally.
+                setDigests(KeyProperties.DIGEST_NONE)
+            }
+            val keyPair = AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec)
+            Curve25519.rawPublicKey(keyPair.public.encoded)
+        }
 
-    /**
-     * Loads an Ed25519 [KeyPair] from Android Keystore by alias.
-     *
-     * @param keyStoreAlias Alias used when the key was generated.
-     * @return Keystore-backed Ed25519 key pair. The private key is not exportable.
-     * @throws CryptoVaultException with code `KEY_NOT_FOUND` when the alias does not exist,
-     *         or `KEY_TYPE_MISMATCH` when the entry is not an Ed25519 key.
-     */
-    open fun getKey(keyStoreAlias: String): KeyPair = operation.getKey(keyStoreAlias)
+    fun getPublicKey(keyStoreAlias: String): ByteArray =
+        vaultCall("read the public key") { Curve25519.rawPublicKey(keyPair(keyStoreAlias).public.encoded) }
 
-    /**
-     * Returns whether an entry exists for [keyStoreAlias] in Android Keystore.
-     *
-     * @param keyStoreAlias Alias to check.
-     * @return `true` when the alias exists.
-     */
-    open fun isKeyExist(keyStoreAlias: String): Boolean = operation.isKeyExist(keyStoreAlias)
+    /** Signs at most 16 KiB and returns a 64-byte signature. */
+    fun sign(keyStoreAlias: String, data: ByteArray): ByteArray = vaultCall("sign with the Keystore Ed25519 key") {
+        AndroidKeyStore.requireAlias(keyStoreAlias)
+        Curve25519.requireKeystoreSupport()
+        if (data.size > MAX_SIGN_INPUT_BYTES) {
+            throw CryptoVaultException(
+                CryptoVaultErrorCode.INVALID_ARGUMENT,
+                "Android Keystore Ed25519 signs at most $MAX_SIGN_INPUT_BYTES bytes",
+            )
+        }
+        Signature.getInstance("Ed25519").signBytes(keyPair(keyStoreAlias).private, data)
+    }
 
-    /**
-     * Deletes the Keystore entry for [keyStoreAlias] if it exists.
-     *
-     * @param keyStoreAlias Alias to delete.
-     */
-    open fun deleteKey(keyStoreAlias: String) = operation.deleteKey(keyStoreAlias)
+    fun verify(keyStoreAlias: String, data: ByteArray, signatureBytes: ByteArray): Boolean =
+        CryptoVaultED25519.create().verify(getPublicKey(keyStoreAlias), data, signatureBytes)
 
-    /**
-     * Signs [plainTextBytes] with an Android Keystore Ed25519 private key.
-     *
-     * @param privateKey Keystore private key from [generateKey] or [getKey].
-     * @param plainTextBytes Data to sign. Must be at most 16 KiB.
-     * @return 64-byte Ed25519 signature.
-     * @throws CryptoVaultException with code `KEY_PERMANENTLY_INVALIDATED`,
-     *         `USER_NOT_AUTHENTICATED`, or `UNKNOWN`.
-     */
-    open fun sign(
-        privateKey: PrivateKey,
-        plainTextBytes: ByteArray,
-    ): ByteArray = operation.sign(
-        privateKey = privateKey,
-        plainTextBytes = plainTextBytes,
-    )
-
-    /**
-     * Verifies [signatureBytes] for [plainTextBytes] with an Ed25519 public key.
-     *
-     * Returns `false` when the signature does not match. Bad setup throws [CryptoVaultException].
-     *
-     * @param publicKey Matching public key from [generateKey] or [getKey].
-     * @param signatureBytes Signature from [sign].
-     * @param plainTextBytes Same data that was signed.
-     * @return `true` when the signature is valid.
-     * @throws CryptoVaultException with code `UNKNOWN` when verification cannot be set up.
-     */
-    open fun verify(
-        publicKey: PublicKey,
-        signatureBytes: ByteArray,
-        plainTextBytes: ByteArray,
-    ): Boolean = operation.verify(
-        publicKey = publicKey,
-        signatureBytes = signatureBytes,
-        plainTextBytes = plainTextBytes,
-    )
+    private fun keyPair(alias: String): KeyPair =
+        AndroidKeyStore.keyPair(alias, "Ed25519") { encoded, _ -> Curve25519.isEd25519(encoded) }
 }

@@ -1,10 +1,12 @@
 package com.fadlurahmanfdev.crypto_vault.model
 
 /**
- * Asymmetric key pair as raw key bytes (used by ED25519).
+ * A software key pair as bytes. The caller is responsible for protecting [privateKeyBytes].
  *
- * @property privateKeyBytes Private key bytes for that algorithm (ED25519 raw private key).
- * @property publicKeyBytes Public key bytes for that algorithm (ED25519 raw public key).
+ * | Algorithm | Private key | Public key |
+ * |---|---|---|
+ * | RSA, EC P-256 | PKCS#8 DER | X.509 SubjectPublicKeyInfo DER |
+ * | Ed25519 | 32-byte seed (RFC 8032) | 32 raw bytes |
  */
 data class CryptoVaultKeyPair(
     val privateKeyBytes: ByteArray,
@@ -12,19 +14,10 @@ data class CryptoVaultKeyPair(
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
-        if (javaClass != other?.javaClass) return false
-
-        other as CryptoVaultKeyPair
-
-        if (!privateKeyBytes.contentEquals(other.privateKeyBytes)) return false
-        if (!publicKeyBytes.contentEquals(other.publicKeyBytes)) return false
-
-        return true
+        if (other !is CryptoVaultKeyPair) return false
+        return privateKeyBytes.contentEquals(other.privateKeyBytes) &&
+            publicKeyBytes.contentEquals(other.publicKeyBytes)
     }
 
-    override fun hashCode(): Int {
-        var result = privateKeyBytes.contentHashCode()
-        result = 31 * result + publicKeyBytes.contentHashCode()
-        return result
-    }
+    override fun hashCode(): Int = 31 * privateKeyBytes.contentHashCode() + publicKeyBytes.contentHashCode()
 }
