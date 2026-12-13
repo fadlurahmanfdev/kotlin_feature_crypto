@@ -1,11 +1,10 @@
+import com.vanniktech.maven.publish.AndroidSingleVariantLibrary
 import com.vanniktech.maven.publish.SonatypeHost
 
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.jetbrains.kotlin.android)
-    id("maven-publish")
-
-    id("com.vanniktech.maven.publish") version "0.29.0"
+    alias(libs.plugins.vanniktech.maven.publish)
 }
 
 android {
@@ -13,7 +12,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        minSdk = 21
+        minSdk = 24
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
@@ -35,43 +34,30 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-
-    publishing {
-        publishing {
-            multipleVariants {
-                withSourcesJar()
-                withJavadocJar()
-                allVariants()
-            }
-        }
-    }
-}
-
-configurations.all {
-    resolutionStrategy.eachDependency {
-        if (requested.group == "androidx.annotation" && requested.name == "annotation") {
-            useTarget("androidx.annotation:annotation-jvm:1.9.1")
-        }
-    }
 }
 
 dependencies {
-    implementation(libs.androidx.annotation.jvm)
+    implementation(libs.androidx.annotation)
+    implementation(libs.tink.android)
+
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-
-    implementation("org.bouncycastle:bcprov-jdk18on:1.84")
-
-    implementation("com.madgag.spongycastle:prov:1.58.0.0")
-    implementation("com.madgag.spongycastle:pkix:1.54.0.0")
 }
 
 mavenPublishing {
+    configure(
+        AndroidSingleVariantLibrary(
+            variant = "release",
+            sourcesJar = true,
+            publishJavadocJar = true,
+        )
+    )
     publishToMavenCentral(SonatypeHost.CENTRAL_PORTAL)
     signAllPublications()
 
-    coordinates("com.fadlurahmanfdev", "crypto_vault", "2.0.0")
+    coordinates("com.fadlurahmanfdev", "crypto_vault", "3.0.0")
 
     pom {
         name.set("Crypto Vault")
