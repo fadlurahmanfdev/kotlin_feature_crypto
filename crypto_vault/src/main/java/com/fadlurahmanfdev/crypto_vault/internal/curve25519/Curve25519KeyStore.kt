@@ -20,7 +20,6 @@ import java.security.spec.NamedParameterSpec
 internal object Curve25519KeyStore {
     const val KEY_PROVIDER = "AndroidKeyStore"
     const val MIN_API = Build.VERSION_CODES.TIRAMISU
-
     private val ED25519_OID = byteArrayOf(0x06, 0x03, 0x2b, 0x65, 0x70)
     private val X25519_OID = byteArrayOf(0x06, 0x03, 0x2b, 0x65, 0x6e)
 

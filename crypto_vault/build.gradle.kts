@@ -70,7 +70,7 @@ dependencies {
 
 mavenPublishing {
     publishToMavenCentral(SonatypeHost.CENTRAL_PORTAL)
-//    signAllPublications()
+    signAllPublications()
 
     coordinates("com.fadlurahmanfdev", "crypto_vault", "3.0.0")
 

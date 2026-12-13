@@ -83,28 +83,28 @@ class Ed25519ExampleRunner(
     }
 
     fun runX25519KeyAgreement(): ExampleResult {
-        val aliceAlias = "x25519_example_alice"
-        val bobAlias = "x25519_example_bob"
+        val recipientAlias = "x25519_example_recipient"
+        val ephemeralAlias = "x25519_example_ephemeral"
         return try {
-            if (x25519KeyStore.isKeyExist(aliceAlias)) x25519KeyStore.deleteKey(aliceAlias)
-            if (x25519KeyStore.isKeyExist(bobAlias)) x25519KeyStore.deleteKey(bobAlias)
+            if (x25519KeyStore.isKeyExist(recipientAlias)) x25519KeyStore.deleteKey(recipientAlias)
+            if (x25519KeyStore.isKeyExist(ephemeralAlias)) x25519KeyStore.deleteKey(ephemeralAlias)
 
             val plainText = "Passw0rd!Sus4hB9t"
-            val aliceKey = x25519KeyStore.generateKey(keyStoreAlias = aliceAlias)
-            val bobKey = x25519KeyStore.generateKey(keyStoreAlias = bobAlias)
-            val aliceSecret = x25519KeyStore.generateSharedSecret(
-                privateKey = aliceKey.private,
-                publicKey = bobKey.public,
+            val recipientKey = x25519KeyStore.generateKey(keyStoreAlias = recipientAlias)
+            val ephemeralKey = x25519KeyStore.generateKey(keyStoreAlias = ephemeralAlias)
+            val recipientSecret = x25519KeyStore.generateSharedSecret(
+                privateKey = recipientKey.private,
+                publicKey = ephemeralKey.public,
             )
-            val bobSecret = x25519KeyStore.generateSharedSecret(
-                privateKey = bobKey.private,
-                publicKey = aliceKey.public,
+            val ephemeralSecret = x25519KeyStore.generateSharedSecret(
+                privateKey = ephemeralKey.private,
+                publicKey = recipientKey.public,
             )
-            val aliceAes = x25519KeyStore.deriveAESKey(sharedSecretBytes = aliceSecret)
-            val bobAes = x25519KeyStore.deriveAESKey(sharedSecretBytes = bobSecret)
-            val encrypted = cryptoVaultAES.encrypt(secretKey = aliceAes, plainText = plainText)
+            val recipientAes = x25519KeyStore.deriveAESKey(sharedSecretBytes = recipientSecret)
+            val ephemeralAes = x25519KeyStore.deriveAESKey(sharedSecretBytes = ephemeralSecret)
+            val encrypted = cryptoVaultAES.encrypt(secretKey = ephemeralAes, plainText = plainText)
             val decrypted = cryptoVaultAES.decrypt(
-                secretKey = bobAes,
+                secretKey = recipientAes,
                 encryptedBytes = encrypted.encryptedBytes,
                 ivBytes = encrypted.ivBytes,
             )
@@ -113,17 +113,20 @@ class Ed25519ExampleRunner(
                 lines = listOf(
                     ResultLine("plain text", plainText),
                     ResultLine(
-                        "alice public key",
-                        Base64.encodeToString(aliceKey.public.encoded, Base64.NO_WRAP),
+                        "recipient public key",
+                        Base64.encodeToString(recipientKey.public.encoded, Base64.NO_WRAP),
                     ),
                     ResultLine(
-                        "bob public key",
-                        Base64.encodeToString(bobKey.public.encoded, Base64.NO_WRAP),
+                        "ephemeral public key",
+                        Base64.encodeToString(ephemeralKey.public.encoded, Base64.NO_WRAP),
                     ),
-                    ResultLine("secrets match", aliceSecret.contentEquals(bobSecret).toString()),
+                    ResultLine(
+                        "secrets match",
+                        recipientSecret.contentEquals(ephemeralSecret).toString(),
+                    ),
                     ResultLine(
                         "derived keys match",
-                        aliceAes.encoded.contentEquals(bobAes.encoded).toString(),
+                        recipientAes.encoded.contentEquals(ephemeralAes.encoded).toString(),
                     ),
                     ResultLine("decrypted", String(decrypted)),
                 ),
