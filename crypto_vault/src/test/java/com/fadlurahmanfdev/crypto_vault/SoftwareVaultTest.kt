@@ -86,10 +86,14 @@ class SoftwareVaultTest {
         assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { ec.decrypt(bob.privateKeyBytes, ByteArray(2)) }
         assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { ec.decrypt(bob.privateKeyBytes, ByteArray(40) { -1 }) }
 
-        assertArrayEquals(
-            ec.deriveAESKey(alice.privateKeyBytes, bob.publicKeyBytes),
-            ec.deriveAESKey(bob.privateKeyBytes, alice.publicKeyBytes),
-        )
+        val info = "test/session".toByteArray()
+        val aliceKey = ec.deriveAESKey(alice.privateKeyBytes, bob.publicKeyBytes, infoBytes = info)
+        assertArrayEquals(aliceKey, ec.deriveAESKey(bob.privateKeyBytes, alice.publicKeyBytes, infoBytes = info))
+        val otherKey = ec.deriveAESKey(alice.privateKeyBytes, bob.publicKeyBytes, infoBytes = "other".toByteArray())
+        assertFalse(aliceKey.contentEquals(otherKey))
+        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
+            ec.deriveAESKey(alice.privateKeyBytes, bob.publicKeyBytes, infoBytes = ByteArray(0))
+        }
     }
 
     @Test

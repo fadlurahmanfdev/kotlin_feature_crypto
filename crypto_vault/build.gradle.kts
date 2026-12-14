@@ -42,6 +42,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    // Only to check HPKE against a second implementation.
+    testImplementation(libs.bouncycastle)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
@@ -57,7 +59,7 @@ mavenPublishing {
     publishToMavenCentral(SonatypeHost.CENTRAL_PORTAL)
     signAllPublications()
 
-    coordinates("com.fadlurahmanfdev", "crypto_vault", "3.0.0")
+    coordinates("com.fadlurahmanfdev", "crypto_vault", "3.1.0")
 
     pom {
         name.set("Crypto Vault")

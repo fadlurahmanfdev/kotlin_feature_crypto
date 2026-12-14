@@ -16,3 +16,9 @@ internal fun scenario(title: String, lines: () -> List<ResultLine>): ExampleResu
     }
     return ExampleResult(scenarioTitle = title, lines = result)
 }
+
+/** Shown instead of a scenario that this Android version cannot run. */
+internal fun unsupported(title: String, androidVersion: String): ExampleResult = ExampleResult(
+    scenarioTitle = title,
+    lines = listOf(ResultLine("not supported", "This scenario needs $androidVersion or newer.")),
+)

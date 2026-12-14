@@ -1,8 +1,10 @@
 package com.fadlurahmanfdev.example.presentation
 
+import android.os.Build
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.data.FeatureModel
 import com.fadlurahmanfdev.example.domain.runner.Ed25519ExampleRunner
+import com.fadlurahmanfdev.example.domain.runner.unsupported
 
 class ED25519ExampleActivity : AlgorithmExampleActivity() {
 
@@ -23,19 +25,16 @@ class ED25519ExampleActivity : AlgorithmExampleActivity() {
             desc = "Generate an Ed25519 key inside Android Keystore, sign, and verify. API 33+.",
             enum = "ED25519_KEYSTORE_SIGN_VERIFY",
         ),
-        FeatureModel(
-            featureIcon = R.drawable.ic_algorithm_ed25519,
-            title = "X25519 key agreement (Keystore)",
-            desc = "Alice and Bob agree on a secret with X25519, then HKDF and AES-GCM. API 33+.",
-            enum = "X25519_KEYSTORE_AGREEMENT",
-        ),
     )
 
     override fun onClicked(item: FeatureModel) {
         val result = when (item.enum) {
             "ED25519_SIGN_VERIFY" -> runner.runSignAndVerify()
-            "ED25519_KEYSTORE_SIGN_VERIFY" -> runner.runKeyStoreSignAndVerify()
-            "X25519_KEYSTORE_AGREEMENT" -> runner.runX25519KeyAgreement()
+            "ED25519_KEYSTORE_SIGN_VERIFY" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runner.runKeyStoreSignAndVerify()
+            } else {
+                unsupported("ED25519 Keystore sign and verify", "Android 13")
+            }
             else -> return
         }
         showResult(result)

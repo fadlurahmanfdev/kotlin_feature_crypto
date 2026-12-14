@@ -2,6 +2,7 @@ package com.fadlurahmanfdev.crypto_vault
 
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultCertificateManager
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
@@ -13,11 +14,14 @@ import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSA
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.hpke.CryptoVaultHPKE
+import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.AESKeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.AESMode
+import com.fadlurahmanfdev.crypto_vault.model.HPKESuite
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.crypto_vault.model.RSAEncryptionPadding
 import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
@@ -124,8 +128,8 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
     fun ec_derives_the_same_key_as_the_peer() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         val vault = CryptoVaultECAndroidKeyStore.create()
         val software = CryptoVaultEC.create()
         val alias = alias("ecdh")
@@ -133,14 +137,14 @@ class AndroidKeyStoreVaultTest {
         val peer = software.generateKey()
 
         assertArrayEquals(
-            software.deriveAESKey(peer.privateKeyBytes, publicKey),
-            vault.deriveAESKey(alias, peer.publicKeyBytes),
+            software.deriveAESKey(peer.privateKeyBytes, publicKey, infoBytes = data),
+            vault.deriveAESKey(alias, peer.publicKeyBytes, infoBytes = data),
         )
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
     fun ed25519_keystore_keys_work_with_the_software_vault() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val vault = CryptoVaultED25519AndroidKeyStore.create()
         val alias = alias("ed25519")
         val publicKey = vault.generateKey(alias)
@@ -161,8 +165,8 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
     fun x25519_both_sides_derive_the_same_key() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val vault = CryptoVaultX25519AndroidKeyStore.create()
         val alice = alias("x25519_alice")
         val bob = alias("x25519_bob")
@@ -170,12 +174,45 @@ class AndroidKeyStoreVaultTest {
         val bobPublic = vault.generateKey(bob)
 
         assertEquals(32, alicePublic.size)
-        val aliceKey = vault.deriveAESKey(alice, bobPublic)
-        assertArrayEquals(aliceKey, vault.deriveAESKey(bob, alicePublic))
+        val aliceKey = vault.deriveAESKey(alice, bobPublic, infoBytes = data)
+        assertArrayEquals(aliceKey, vault.deriveAESKey(bob, alicePublic, infoBytes = data))
+        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
+            vault.deriveAESKey(alice, bobPublic, infoBytes = ByteArray(0))
+        }
 
         val aes = CryptoVaultAES.create()
         val encrypted = aes.encrypt(aliceKey, data)
         assertArrayEquals(data, aes.decrypt(aliceKey, encrypted.encryptedBytes, encrypted.ivBytes))
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
+    fun x25519_keystore_and_software_keys_derive_the_same_key() {
+        val vault = CryptoVaultX25519AndroidKeyStore.create()
+        val software = CryptoVaultX25519.create()
+        val alias = alias("x25519_interop")
+        val publicKey = vault.generateKey(alias)
+        val peer = software.generateKey()
+
+        assertArrayEquals(
+            software.deriveAESKey(peer.privateKeyBytes, publicKey, infoBytes = data),
+            vault.deriveAESKey(alias, peer.publicKeyBytes, infoBytes = data),
+        )
+    }
+
+    @Test
+    fun hpke_x_wing_round_trips_where_supported() {
+        val vault = CryptoVaultHPKE.create()
+        assumeTrue(vault.isSupported(HPKESuite.X_WING))
+        val key = vault.generateKey(HPKESuite.X_WING)
+        val payload = vault.encrypt(key.publicKeyBytes, data, data, HPKESuite.X_WING)
+
+        assertEquals(1216, key.publicKeyBytes.size)
+        assertEquals(1120 + data.size + 16, payload.size)
+        assertArrayEquals(data, vault.decrypt(key, payload, data, HPKESuite.X_WING))
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) {
+            vault.decrypt(key, payload.tampered(), data, HPKESuite.X_WING)
+        }
     }
 
     @Test

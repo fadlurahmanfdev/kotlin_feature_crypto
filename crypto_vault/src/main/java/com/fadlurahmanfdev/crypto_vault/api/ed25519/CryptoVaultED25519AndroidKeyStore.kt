@@ -1,6 +1,8 @@
 package com.fadlurahmanfdev.crypto_vault.api.ed25519
 
+import android.os.Build
 import android.security.keystore.KeyProperties
+import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
@@ -26,6 +28,7 @@ class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultAndro
     }
 
     /** Creates a key pair under [keyStoreAlias], replacing any key already there, and returns its public key. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun generateKey(keyStoreAlias: String, protection: KeyProtection = KeyProtection()): ByteArray =
         vaultCall("generate a Keystore Ed25519 key") {
             AndroidKeyStore.requireAlias(keyStoreAlias)
@@ -43,10 +46,15 @@ class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultAndro
             Curve25519.rawPublicKey(keyPair.public.encoded)
         }
 
-    fun getPublicKey(keyStoreAlias: String): ByteArray =
-        vaultCall("read the public key") { Curve25519.rawPublicKey(keyPair(keyStoreAlias).public.encoded) }
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun getPublicKey(keyStoreAlias: String): ByteArray = vaultCall("read the public key") {
+        AndroidKeyStore.requireAlias(keyStoreAlias)
+        Curve25519.requireKeystoreSupport()
+        Curve25519.rawPublicKey(keyPair(keyStoreAlias).public.encoded)
+    }
 
     /** Signs at most 16 KiB and returns a 64-byte signature. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun sign(keyStoreAlias: String, data: ByteArray): ByteArray = vaultCall("sign with the Keystore Ed25519 key") {
         AndroidKeyStore.requireAlias(keyStoreAlias)
         Curve25519.requireKeystoreSupport()
@@ -59,6 +67,7 @@ class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultAndro
         Signature.getInstance("Ed25519").signBytes(keyPair(keyStoreAlias).private, data)
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun verify(keyStoreAlias: String, data: ByteArray, signatureBytes: ByteArray): Boolean =
         CryptoVaultED25519.create().verify(getPublicKey(keyStoreAlias), data, signatureBytes)
 
