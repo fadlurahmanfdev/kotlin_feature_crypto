@@ -47,6 +47,14 @@ Create each vault with `ClassName.create()`.
 | `api.CryptoVaultKeyManager` | Keystore | `isStrongBoxSupported`, `isKeyExist`, `deleteKey` |
 | `api.CryptoVaultCertificateManager` | Keystore | `getCertificate`, `getCertificateChain`, `getCertificateAlias` |
 
+Methods that need a newer Android are marked with `@RequiresApi`. Lint reports an error if you call them without checking the version, and on an older device they throw `ALGORITHM_NOT_SUPPORTED`.
+
+| Methods | Android |
+|---|---|
+| `CryptoVaultX25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `deriveAESKey` | 13 (API 33) |
+| `CryptoVaultED25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `sign`, `verify` | 13 (API 33) |
+| `CryptoVaultECAndroidKeyStore`: `deriveAESKey` | 12 (API 31) |
+
 Every Keystore vault also has `isKeyExist` and `deleteKey`. `generateKey` replaces any key already stored under the alias.
 
 ## Key and data formats
@@ -191,6 +199,16 @@ To get the same keys as 3.0.0, pass the old value:
 | `CryptoVaultX25519AndroidKeyStore` | `CryptoVaultX25519-AES-256-GCM` |
 
 `encrypt` and `decrypt` (ECIES) are unchanged.
+
+The Keystore methods that need API 31 or 33 now have `@RequiresApi`. If you call one without a version check, lint reports a `NewApi` error:
+
+```kotlin
+if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    x25519KeyStore.generateKey("session")
+} else {
+    x25519.generateKey()
+}
+```
 
 ## Upgrading to 3.0.0
 

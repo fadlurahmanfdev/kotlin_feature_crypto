@@ -2,6 +2,7 @@ package com.fadlurahmanfdev.crypto_vault
 
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultCertificateManager
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
@@ -127,8 +128,8 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
     fun ec_derives_the_same_key_as_the_peer() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         val vault = CryptoVaultECAndroidKeyStore.create()
         val software = CryptoVaultEC.create()
         val alias = alias("ecdh")
@@ -142,8 +143,8 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
     fun ed25519_keystore_keys_work_with_the_software_vault() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val vault = CryptoVaultED25519AndroidKeyStore.create()
         val alias = alias("ed25519")
         val publicKey = vault.generateKey(alias)
@@ -164,8 +165,8 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
     fun x25519_both_sides_derive_the_same_key() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val vault = CryptoVaultX25519AndroidKeyStore.create()
         val alice = alias("x25519_alice")
         val bob = alias("x25519_bob")
@@ -185,8 +186,8 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
     fun x25519_keystore_and_software_keys_derive_the_same_key() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val vault = CryptoVaultX25519AndroidKeyStore.create()
         val software = CryptoVaultX25519.create()
         val alias = alias("x25519_interop")

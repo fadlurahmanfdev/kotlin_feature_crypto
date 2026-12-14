@@ -1,8 +1,10 @@
 package com.fadlurahmanfdev.example.presentation
 
+import android.os.Build
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.data.FeatureModel
 import com.fadlurahmanfdev.example.domain.runner.EcExampleRunner
+import com.fadlurahmanfdev.example.domain.runner.unsupported
 
 class ECExampleActivity : AlgorithmExampleActivity() {
 
@@ -26,7 +28,7 @@ class ECExampleActivity : AlgorithmExampleActivity() {
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_ec,
             title = "ECDH key exchange (Keystore)",
-            desc = "Alice and Bob ECDH via Android Keystore, then HKDF + AES-GCM.",
+            desc = "Alice and Bob ECDH via Android Keystore, then HKDF + AES-GCM. API 31+.",
             enum = "EC_KEY_EXCHANGE_VIA_KEYSTORE",
         ),
     )
@@ -35,7 +37,11 @@ class ECExampleActivity : AlgorithmExampleActivity() {
         val result = when (item.enum) {
             "EC_FULL_FLOW" -> runner.runFullFlow()
             "EC_KEY_EXCHANGE" -> runner.runKeyExchange()
-            "EC_KEY_EXCHANGE_VIA_KEYSTORE" -> runner.runKeyExchangeViaKeyStore(this)
+            "EC_KEY_EXCHANGE_VIA_KEYSTORE" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runner.runKeyExchangeViaKeyStore(this)
+            } else {
+                unsupported("ECDH Keystore exchange", "Android 12")
+            }
             else -> return
         }
         showResult(result)

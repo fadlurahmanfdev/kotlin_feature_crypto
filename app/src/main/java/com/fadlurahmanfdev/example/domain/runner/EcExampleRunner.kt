@@ -1,6 +1,8 @@
 package com.fadlurahmanfdev.example.domain.runner
 
 import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
 import com.fadlurahmanfdev.crypto_vault.api.ec.CryptoVaultEC
@@ -46,6 +48,7 @@ class EcExampleRunner(
         )
     }
 
+    @RequiresApi(Build.VERSION_CODES.S)
     fun runKeyExchangeViaKeyStore(context: Context): ExampleResult =
         scenario("ECDH Keystore exchange (Alice & Bob, HKDF + AES-GCM)") {
             val bobAlias = "ecdh_example_bob"

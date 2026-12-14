@@ -1,5 +1,7 @@
 package com.fadlurahmanfdev.example.domain.runner
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.example.data.ExampleResult
@@ -28,6 +30,7 @@ class Ed25519ExampleRunner(
         )
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun runKeyStoreSignAndVerify(): ExampleResult = scenario("ED25519 Keystore sign and verify") {
         val alias = "ed25519_example"
         val data = plainText.toByteArray()

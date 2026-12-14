@@ -1,7 +1,8 @@
 package com.fadlurahmanfdev.crypto_vault.api.x25519
 
-import android.annotation.SuppressLint
+import android.os.Build
 import android.security.keystore.KeyProperties
+import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
 import com.fadlurahmanfdev.crypto_vault.internal.AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.Curve25519
@@ -25,17 +26,19 @@ class CryptoVaultX25519AndroidKeyStore private constructor() : CryptoVaultAndroi
     }
 
     /** Creates a key pair under [keyStoreAlias], replacing any key already there, and returns its public key. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun generateKey(keyStoreAlias: String, protection: KeyProtection = KeyProtection()): ByteArray =
         vaultCall("generate a Keystore X25519 key") {
             AndroidKeyStore.requireAlias(keyStoreAlias)
             Curve25519.requireKeystoreSupport(protection)
-            val spec = AndroidKeyStore  .spec(keyStoreAlias, KeyProperties.PURPOSE_AGREE_KEY, protection) {
+            val spec = AndroidKeyStore.spec(keyStoreAlias, KeyProperties.PURPOSE_AGREE_KEY, protection) {
                 setAlgorithmParameterSpec(ECGenParameterSpec("x25519"))
             }
             val keyPair = AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec)
             Curve25519.rawPublicKey(keyPair.public.encoded)
         }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun getPublicKey(keyStoreAlias: String): ByteArray = vaultCall("read the public key") {
         AndroidKeyStore.requireAlias(keyStoreAlias)
         Curve25519.requireKeystoreSupport()
@@ -50,6 +53,7 @@ class CryptoVaultX25519AndroidKeyStore private constructor() : CryptoVaultAndroi
      *   same bytes. Use a different value for each purpose.
      * @param saltBytes optional. Both sides must pass the same bytes.
      */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun deriveAESKey(
         keyStoreAlias: String,
         peerPublicKeyBytes: ByteArray,

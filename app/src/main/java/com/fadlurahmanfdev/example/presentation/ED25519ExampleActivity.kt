@@ -1,8 +1,10 @@
 package com.fadlurahmanfdev.example.presentation
 
+import android.os.Build
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.data.FeatureModel
 import com.fadlurahmanfdev.example.domain.runner.Ed25519ExampleRunner
+import com.fadlurahmanfdev.example.domain.runner.unsupported
 
 class ED25519ExampleActivity : AlgorithmExampleActivity() {
 
@@ -28,7 +30,11 @@ class ED25519ExampleActivity : AlgorithmExampleActivity() {
     override fun onClicked(item: FeatureModel) {
         val result = when (item.enum) {
             "ED25519_SIGN_VERIFY" -> runner.runSignAndVerify()
-            "ED25519_KEYSTORE_SIGN_VERIFY" -> runner.runKeyStoreSignAndVerify()
+            "ED25519_KEYSTORE_SIGN_VERIFY" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                runner.runKeyStoreSignAndVerify()
+            } else {
+                unsupported("ED25519 Keystore sign and verify", "Android 13")
+            }
             else -> return
         }
         showResult(result)

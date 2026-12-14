@@ -2,6 +2,7 @@ package com.fadlurahmanfdev.crypto_vault.api.ec
 
 import android.os.Build
 import android.security.keystore.KeyProperties
+import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
@@ -64,6 +65,7 @@ class CryptoVaultECAndroidKeyStore private constructor() : CryptoVaultAndroidKey
      *   same bytes. Use a different value for each purpose.
      * @param saltBytes optional. Both sides must pass the same bytes.
      */
+    @RequiresApi(Build.VERSION_CODES.S)
     fun deriveAESKey(
         keyStoreAlias: String,
         peerPublicKeyBytes: ByteArray,

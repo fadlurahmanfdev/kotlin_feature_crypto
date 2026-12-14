@@ -1,5 +1,7 @@
 package com.fadlurahmanfdev.example.domain.runner
 
+import android.os.Build
+import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
 import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
@@ -25,6 +27,7 @@ class X25519ExampleRunner(
         )
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun runKeyStoreKeyAgreement(): ExampleResult = scenario("X25519 Keystore agreement") {
         val aliceAlias = "x25519_example_alice"
         val bobAlias = "x25519_example_bob"

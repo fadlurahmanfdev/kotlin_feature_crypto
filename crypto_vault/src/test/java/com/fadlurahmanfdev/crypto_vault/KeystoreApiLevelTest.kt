@@ -1,5 +1,8 @@
 package com.fadlurahmanfdev.crypto_vault
 
+import android.annotation.SuppressLint
+import com.fadlurahmanfdev.crypto_vault.api.ec.CryptoVaultECAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
@@ -10,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@SuppressLint("NewApi") // Calls below the required API on purpose.
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [24, 30, 31, 32])
 class KeystoreApiLevelTest {
@@ -25,5 +29,21 @@ class KeystoreApiLevelTest {
         assertNotSupported { vault.generateKey("alias") }
         assertNotSupported { vault.getPublicKey("alias") }
         assertNotSupported { vault.deriveAESKey("alias", ByteArray(32), infoBytes = byteArrayOf(1)) }
+    }
+
+    @Test
+    fun ed25519_keystore_is_rejected_below_api_33() {
+        val ed25519 = CryptoVaultED25519AndroidKeyStore.create()
+        assertNotSupported { ed25519.generateKey("alias") }
+        assertNotSupported { ed25519.getPublicKey("alias") }
+        assertNotSupported { ed25519.sign("alias", byteArrayOf(1)) }
+        assertNotSupported { ed25519.verify("alias", byteArrayOf(1), ByteArray(64)) }
+    }
+
+    @Test
+    @Config(sdk = [24, 30])
+    fun ec_keystore_agreement_is_rejected_below_api_31() {
+        val ec = CryptoVaultECAndroidKeyStore.create()
+        assertNotSupported { ec.deriveAESKey("alias", ByteArray(91), infoBytes = byteArrayOf(1)) }
     }
 }
