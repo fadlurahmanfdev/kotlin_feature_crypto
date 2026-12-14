@@ -9,17 +9,17 @@ If you find my apps, libraries, or plugins helpful and would like to support the
 
 ---
 
-Android Kotlin cryptography SDK for AES, RSA, EC, Ed25519 and X25519. Keys can be held by your code or kept inside Android Keystore (TEE or StrongBox).
+Android Kotlin cryptography SDK for AES, RSA, EC, Ed25519, X25519 and HPKE. Keys can be held by your code or kept inside Android Keystore (TEE or StrongBox).
 
 - **Min SDK:** 24
-- **Version:** `3.0.0`
-- **Dependencies:** `androidx.annotation`, [Tink](https://github.com/tink-crypto/tink-java) (software Ed25519)
+- **Version:** `3.1.0`
+- **Dependencies:** `androidx.annotation`, [Tink](https://github.com/tink-crypto/tink-java) (software Ed25519, X25519 and HPKE)
 
 ## Installation
 
 ```kotlin
 dependencies {
-    implementation("com.fadlurahmanfdev:crypto_vault:3.0.0")
+    implementation("com.fadlurahmanfdev:crypto_vault:3.1.0")
 }
 ```
 
@@ -41,7 +41,9 @@ Create each vault with `ClassName.create()`.
 | `api.ec.CryptoVaultECAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `sign`, `verify`, `deriveAESKey` (API 31) |
 | `api.ed25519.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify` |
 | `api.ed25519.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `sign`, `verify` |
+| `api.x25519.CryptoVaultX25519` | yours | `generateKey`, `deriveAESKey` |
 | `api.x25519.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `deriveAESKey` |
+| `api.hpke.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt` |
 | `api.CryptoVaultKeyManager` | Keystore | `isStrongBoxSupported`, `isKeyExist`, `deleteKey` |
 | `api.CryptoVaultCertificateManager` | Keystore | `getCertificate`, `getCertificateChain`, `getCertificateAlias` |
 
@@ -55,12 +57,14 @@ Every Keystore vault also has `isKeyExist` and `deleteKey`. `generateKey` replac
 | RSA | X.509 DER | PKCS#8 DER | PSS (default) or PKCS#1 v1.5, SHA-256 |
 | EC P-256 | X.509 DER | PKCS#8 DER | ECDSA SHA-256, DER |
 | Ed25519 | 32 raw bytes | 32-byte seed | 64 bytes |
-| X25519 | 32 raw bytes | Keystore only | |
+| X25519 | 32 raw bytes | 32 raw bytes | |
+| HPKE X25519 | 32 raw bytes | 32 raw bytes | |
+| HPKE X-Wing | 1216 raw bytes | 32-byte seed | |
 
 - **AES:** `AESMode.GCM` (default) or `AESMode.CBC` with PKCS7. The IV is always generated for you. CBC is not authenticated.
 - **RSA encryption:** `OAEP_SHA256` (default, MGF1 with SHA-1) or `PKCS1`.
 - **ECIES** (`CryptoVaultEC.encrypt`): `[4-byte big-endian length][ephemeral public key][12-byte IV][ciphertext and tag]`, AES-256-GCM.
-- **`deriveAESKey`:** key agreement followed by HKDF-SHA256, returning 32 bytes. Both sides must pass the same `saltBytes` and `infoBytes`. The raw shared secret is never returned.
+- **`deriveAESKey`:** key agreement followed by HKDF-SHA256, returning 32 bytes. `infoBytes` is required and must not be empty: it is your app's own label for what the key is for, such as `com.example.chat/v1/session-key`. Both sides must pass the same `saltBytes` and `infoBytes`. The raw shared secret is never returned.
 
 ## Usage
 
@@ -80,11 +84,71 @@ CryptoVaultEC.create().verify(publicKey, data, signature)
 // Agree on a key with a peer
 val x25519 = CryptoVaultX25519AndroidKeyStore.create()
 val myPublicKey = x25519.generateKey("session") // send this to the peer
-val sessionKey = x25519.deriveAESKey("session", peerPublicKey)
+val info = "com.example.chat/v1/session-key".toByteArray() // your own label, same on both sides
+val sessionKey = x25519.deriveAESKey("session", peerPublicKey, infoBytes = info)
 CryptoVaultAES.create().encrypt(sessionKey, data)
 ```
 
 The example above with `userAuthenticationValiditySeconds` needs the user to have authenticated, with `BiometricPrompt` or a device unlock, within the last 30 seconds. Keys that require authentication on **every** use are not supported.
+
+## X25519
+
+Use X25519 when two parties need the **same key**, for example for a chat session. It does not prove who a public key belongs to, so get the peer's key from a source you trust, or verify a signature on it.
+
+| Class | Android | Private key | Use it for |
+|---|---|---|---|
+| `CryptoVaultX25519AndroidKeyStore` | 33+ | Stays inside Keystore | Long-lived device or identity keys |
+| `CryptoVaultX25519` | 24+ | Bytes held by your app | Older devices and short-lived keys |
+
+If you keep a software private key, store it encrypted, for example with `CryptoVaultAESAndroidKeyStore`.
+
+```kotlin
+val x25519 = CryptoVaultX25519.create()
+val mine = x25519.generateKey() // send mine.publicKeyBytes to the peer
+val info = "com.example.chat/v1/session-key".toByteArray()
+val key = x25519.deriveAESKey(mine.privateKeyBytes, peerPublicKey, infoBytes = info)
+```
+
+## HPKE
+
+Use HPKE to **encrypt data to someone's public key**. Only the holder of the private key can read it. This is [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180.html) in base mode, with HKDF-SHA256 and AES-256-GCM, built on Tink.
+
+```kotlin
+val hpke = CryptoVaultHPKE.create()
+val suite = HPKESuite.X25519
+val info = "com.example.chat/v1/message".toByteArray()
+
+// Recipient: create a key pair once and share only the public key.
+val recipient = hpke.generateKey(suite)
+
+// Sender: needs only the public key.
+val payload = hpke.encrypt(recipient.publicKeyBytes, "secret".toByteArray(), info, suite)
+
+// Recipient: decrypt.
+val plain = hpke.decrypt(recipient, payload, info, suite)
+```
+
+- A new ephemeral key is made inside every `encrypt` call. You never handle it.
+- The recipient's private key is bytes, so store it encrypted. Android Keystore keys cannot be used with HPKE.
+- `infoBytes` is required. Sender and recipient must use the same bytes and the same suite.
+- HPKE does not prove who sent a message. Sign it, for example with Ed25519, if you need that.
+
+### X25519 or X-Wing
+
+| | `HPKESuite.X25519` | `HPKESuite.X_WING` |
+|---|---|---|
+| Protects against | Today's computers | Today's and future quantum computers |
+| Made of | X25519 | X25519 and ML-KEM-768 |
+| Standard | RFC 9180 | X-Wing is still an [IETF draft](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/) |
+| Android | 24+ | 17, or 12+ with SDK extension 22 |
+| Public key | 32 bytes | 1216 bytes |
+| Added to each message | 48 bytes | 1136 bytes |
+
+**Use `X25519`** when you support older devices, when the other side only knows X25519, when size matters (QR codes, push messages), or when the data loses its value quickly, such as a one-time code.
+
+**Use `X_WING`** when data must stay secret for many years, such as health, identity or financial records, and both sides support it. An attacker can save encrypted data today and try to break it later.
+
+**Using both:** check `hpke.isSupported(HPKESuite.X_WING)` on the recipient's device and publish a public key for each suite it supports. Send the suite name with each message so the recipient knows which key to use. The library never switches from X-Wing to X25519 by itself. If your data needs X-Wing, fail instead of falling back.
 
 ## Errors
 
@@ -106,6 +170,27 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 | `UNKNOWN` | Anything else; see `cause` |
 
 `verify` returns `false` for a signature that does not match.
+
+## Upgrading to 3.1.0
+
+**You need to change your code if you call `deriveAESKey`.** It no longer has a default `infoBytes`.
+
+```kotlin
+// 3.0.0
+vault.deriveAESKey(alias, peerPublicKey)
+
+// 3.1.0, giving the same key as before
+vault.deriveAESKey(alias, peerPublicKey, infoBytes = "CryptoVaultX25519-AES-256-GCM".toByteArray())
+```
+
+To get the same keys as 3.0.0, pass the old value:
+
+| Class | Old default |
+|---|---|
+| `CryptoVaultEC`, `CryptoVaultECAndroidKeyStore` | `CryptoVaultEC-AES-256-GCM` |
+| `CryptoVaultX25519AndroidKeyStore` | `CryptoVaultX25519-AES-256-GCM` |
+
+`encrypt` and `decrypt` (ECIES) are unchanged.
 
 ## Upgrading to 3.0.0
 

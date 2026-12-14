@@ -13,6 +13,12 @@
         android:theme="@style/Theme.Core_crypto"
         tools:targetApi="31">
         <activity
+            android:name=".presentation.HPKEExampleActivity"
+            android:exported="false" />
+        <activity
+            android:name=".presentation.X25519ExampleActivity"
+            android:exported="false" />
+        <activity
             android:name=".presentation.ED25519ExampleActivity"
             android:exported="false" />
         <activity

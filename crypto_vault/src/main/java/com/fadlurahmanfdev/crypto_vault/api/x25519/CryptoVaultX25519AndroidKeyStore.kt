@@ -1,5 +1,6 @@
 package com.fadlurahmanfdev.crypto_vault.api.x25519
 
+import android.annotation.SuppressLint
 import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
 import com.fadlurahmanfdev.crypto_vault.internal.AndroidKeyStore
@@ -15,6 +16,8 @@ import javax.crypto.KeyAgreement
 /**
  * X25519 key agreement with private keys that never leave Android Keystore (API 33, no StrongBox).
  * Public keys are 32 raw bytes (RFC 7748).
+ *
+ * Below API 33 every key operation throws `ALGORITHM_NOT_SUPPORTED`.
  */
 class CryptoVaultX25519AndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {
@@ -26,22 +29,32 @@ class CryptoVaultX25519AndroidKeyStore private constructor() : CryptoVaultAndroi
         vaultCall("generate a Keystore X25519 key") {
             AndroidKeyStore.requireAlias(keyStoreAlias)
             Curve25519.requireKeystoreSupport(protection)
-            val spec = AndroidKeyStore.spec(keyStoreAlias, KeyProperties.PURPOSE_AGREE_KEY, protection) {
+            val spec = AndroidKeyStore  .spec(keyStoreAlias, KeyProperties.PURPOSE_AGREE_KEY, protection) {
                 setAlgorithmParameterSpec(ECGenParameterSpec("x25519"))
             }
             val keyPair = AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec)
             Curve25519.rawPublicKey(keyPair.public.encoded)
         }
 
-    fun getPublicKey(keyStoreAlias: String): ByteArray =
-        vaultCall("read the public key") { Curve25519.rawPublicKey(keyPair(keyStoreAlias).public.encoded) }
+    fun getPublicKey(keyStoreAlias: String): ByteArray = vaultCall("read the public key") {
+        AndroidKeyStore.requireAlias(keyStoreAlias)
+        Curve25519.requireKeystoreSupport()
+        Curve25519.rawPublicKey(keyPair(keyStoreAlias).public.encoded)
+    }
 
-    /** X25519 with the peer's 32-byte public key, then HKDF-SHA256. Returns a 32-byte AES key. */
+    /**
+     * X25519 with the peer's 32-byte public key, then HKDF-SHA256. Returns a 32-byte AES key.
+     *
+     * @param infoBytes required and not empty. HKDF context that your app chooses to say what the key is
+     *   for, such as `"com.example.chat/v1/session-key"`. It is not secret, but both sides must pass the
+     *   same bytes. Use a different value for each purpose.
+     * @param saltBytes optional. Both sides must pass the same bytes.
+     */
     fun deriveAESKey(
         keyStoreAlias: String,
         peerPublicKeyBytes: ByteArray,
         saltBytes: ByteArray = ByteArray(0),
-        infoBytes: ByteArray = Ecdh.X25519_HKDF_INFO.toByteArray(),
+        infoBytes: ByteArray,
     ): ByteArray = vaultCall("derive a key with X25519") {
         AndroidKeyStore.requireAlias(keyStoreAlias)
         Curve25519.requireKeystoreSupport()

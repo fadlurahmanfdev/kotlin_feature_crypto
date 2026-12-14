@@ -56,12 +56,19 @@ class CryptoVaultECAndroidKeyStore private constructor() : CryptoVaultAndroidKey
             signature().verifyBytes(publicKey, data, signatureBytes)
         }
 
-    /** ECDH with the peer's public key, then HKDF-SHA256. Returns a 32-byte AES key. */
+    /**
+     * ECDH with the peer's public key, then HKDF-SHA256. Returns a 32-byte AES key.
+     *
+     * @param infoBytes required and not empty. HKDF context that your app chooses to say what the key is
+     *   for, such as `"com.example.chat/v1/session-key"`. It is not secret, but both sides must pass the
+     *   same bytes. Use a different value for each purpose.
+     * @param saltBytes optional. Both sides must pass the same bytes.
+     */
     fun deriveAESKey(
         keyStoreAlias: String,
         peerPublicKeyBytes: ByteArray,
         saltBytes: ByteArray = ByteArray(0),
-        infoBytes: ByteArray = Ecdh.EC_HKDF_INFO.toByteArray(),
+        infoBytes: ByteArray,
     ): ByteArray = vaultCall("derive a key with the Keystore EC key") {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             throw CryptoVaultException(
