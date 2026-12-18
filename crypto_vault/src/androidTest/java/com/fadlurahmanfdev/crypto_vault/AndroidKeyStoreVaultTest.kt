@@ -12,9 +12,9 @@ import com.fadlurahmanfdev.crypto_vault.api.ec.CryptoVaultEC
 import com.fadlurahmanfdev.crypto_vault.api.ec.CryptoVaultECAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.hpke.CryptoVaultHPKE
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSA
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.api.hpke.CryptoVaultHPKE
 import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
@@ -47,7 +47,10 @@ class AndroidKeyStoreVaultTest {
     @After
     fun tearDown() = aliases.forEach { keys.deleteKey(it) }
 
-    private fun assertCode(code: CryptoVaultErrorCode, block: () -> Unit) {
+    private fun assertCode(
+        code: CryptoVaultErrorCode,
+        block: () -> Unit,
+    ) {
         assertEquals(code, assertThrows(CryptoVaultException::class.java) { block() }.code)
     }
 

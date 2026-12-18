@@ -10,10 +10,19 @@ internal object Curve25519 {
     const val KEY_SIZE_BYTES = 32
     const val MIN_KEYSTORE_API = Build.VERSION_CODES.TIRAMISU
 
-    private val ED25519_PREFIX = prefix(0x70)
-    private val X25519_PREFIX = prefix(0x6e)
+    /** Last arc of OID 1.3.101.112 (Ed25519) and 1.3.101.110 (X25519). */
+    private const val ED25519_OID_LAST_ARC = 0x70
+    private const val X25519_OID_LAST_ARC = 0x6e
 
-    /** SEQUENCE { SEQUENCE { OID 1.3.101.x } BIT STRING (32 bytes) } */
+    private val ED25519_PREFIX = prefix(ED25519_OID_LAST_ARC)
+    private val X25519_PREFIX = prefix(X25519_OID_LAST_ARC)
+
+    /**
+     * SEQUENCE { SEQUENCE { OID 1.3.101.x } BIT STRING (32 bytes) }
+     *
+     * The bytes are the fixed DER header from RFC 8410, so they are listed as they appear in the spec.
+     */
+    @Suppress("MagicNumber")
     private fun prefix(oid: Int): ByteArray =
         intArrayOf(0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, oid, 0x03, 0x21, 0x00)
             .map { it.toByte() }.toByteArray()
@@ -22,11 +31,12 @@ internal object Curve25519 {
 
     fun isX25519(encoded: ByteArray): Boolean = hasPrefix(encoded, X25519_PREFIX)
 
-    private fun hasPrefix(encoded: ByteArray, prefix: ByteArray): Boolean =
-        encoded.size == prefix.size + KEY_SIZE_BYTES && prefix.indices.all { encoded[it] == prefix[it] }
+    private fun hasPrefix(
+        encoded: ByteArray,
+        prefix: ByteArray,
+    ): Boolean = encoded.size == prefix.size + KEY_SIZE_BYTES && prefix.indices.all { encoded[it] == prefix[it] }
 
-    fun rawPublicKey(encoded: ByteArray): ByteArray =
-        encoded.copyOfRange(encoded.size - KEY_SIZE_BYTES, encoded.size)
+    fun rawPublicKey(encoded: ByteArray): ByteArray = encoded.copyOfRange(encoded.size - KEY_SIZE_BYTES, encoded.size)
 
     fun x25519Encoded(raw: ByteArray): ByteArray {
         Keys.requireSize(raw, KEY_SIZE_BYTES, "X25519 public key")

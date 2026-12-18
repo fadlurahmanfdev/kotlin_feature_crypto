@@ -8,6 +8,5 @@ abstract class CryptoVaultAndroidKeyStoreEntry internal constructor() {
     fun isKeyExist(keyStoreAlias: String): Boolean =
         vaultCall("look up the key") { AndroidKeyStore.contains(keyStoreAlias) }
 
-    fun deleteKey(keyStoreAlias: String) =
-        vaultCall("delete the key") { AndroidKeyStore.delete(keyStoreAlias) }
+    fun deleteKey(keyStoreAlias: String) = vaultCall("delete the key") { AndroidKeyStore.delete(keyStoreAlias) }
 }

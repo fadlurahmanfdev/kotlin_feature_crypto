@@ -23,6 +23,39 @@ dependencies {
 }
 ```
 
+## Quick start
+
+1. Add the dependency (see above).
+2. Create a vault with `create()`.
+3. Call it off the main thread and catch `CryptoVaultException`.
+
+```kotlin
+suspend fun encryptNote(text: String): EncryptedData =
+    withContext(Dispatchers.IO) {
+        val aes = CryptoVaultAESAndroidKeyStore.create()
+        if (!aes.isKeyExist("notes")) aes.generateKey("notes")
+        try {
+            aes.encrypt("notes", text.toByteArray())
+        } catch (e: CryptoVaultException) {
+            Log.e("Crypto", "Failed with ${e.code}: ${e.message}", e)
+            throw e
+        }
+    }
+```
+
+## Which class should I use?
+
+| I want to... | Use |
+|---|---|
+| Encrypt data with a key that never leaves the device | `CryptoVaultAESAndroidKeyStore` |
+| Encrypt data with a key I store myself | `CryptoVaultAES` |
+| Encrypt to someone's public key | `CryptoVaultHPKE` (best), `CryptoVaultEC` (ECIES) or `CryptoVaultRSA` |
+| Sign data on this device | `CryptoVaultECAndroidKeyStore`, `CryptoVaultRSAAndroidKeyStore` or `CryptoVaultED25519AndroidKeyStore` |
+| Check a signature from anyone | `CryptoVaultEC`, `CryptoVaultRSA` or `CryptoVaultED25519` |
+| Agree on one shared key with a peer | `CryptoVaultX25519` or `CryptoVaultEC` (`deriveAESKey`) |
+| Check or delete a Keystore key | `CryptoVaultKeyManager` |
+| Read a certificate of a Keystore key | `CryptoVaultCertificateManager` |
+
 ## Design
 
 Every public call takes and returns plain values: `ByteArray`, `String`, `Boolean`, enums and small data classes. Keystore keys are referred to by alias. This lets a bridge such as a Flutter plugin with [Pigeon](https://pub.dev/packages/pigeon) expose the library without handling `java.security` objects.
@@ -99,6 +132,135 @@ CryptoVaultAES.create().encrypt(sessionKey, data)
 
 The example above with `userAuthenticationValiditySeconds` needs the user to have authenticated, with `BiometricPrompt` or a device unlock, within the last 30 seconds. Keys that require authentication on **every** use are not supported.
 
+## Examples by algorithm
+
+Each example is small on purpose. Run them off the main thread and catch `CryptoVaultException`.
+
+### AES
+
+```kotlin
+// Your own key (software)
+val aes = CryptoVaultAES.create()
+val key = aes.generateKey()                       // 32 bytes, or aes.generateKey(128) for 16 bytes
+val encrypted = aes.encrypt(key, "secret".toByteArray())
+val plain = aes.decrypt(key, encrypted.encryptedBytes, encrypted.ivBytes)
+
+// Key inside Android Keystore
+val vault = CryptoVaultAESAndroidKeyStore.create()
+vault.generateKey("notes")
+val box = vault.encrypt("notes", "secret".toByteArray())
+val text = vault.decrypt("notes", box.encryptedBytes, box.ivBytes)
+```
+
+Keep `encrypted.ivBytes` next to the cipher text. It is not secret. Use `AESMode.GCM` unless you must read old CBC data.
+
+### RSA
+
+```kotlin
+// Your own key
+val rsa = CryptoVaultRSA.create()
+val pair = rsa.generateKey()                      // 2048 bits; 3072 and 4096 are also allowed
+val cipher = rsa.encrypt(pair.publicKeyBytes, "secret".toByteArray())
+val plain = rsa.decrypt(pair.privateKeyBytes, cipher)
+
+val signature = rsa.sign(pair.privateKeyBytes, "data".toByteArray())
+val ok = rsa.verify(pair.publicKeyBytes, "data".toByteArray(), signature)
+
+// Key inside Android Keystore
+val vault = CryptoVaultRSAAndroidKeyStore.create()
+val publicKey = vault.generateKey("rsa-key")      // share this public key
+val sealed = CryptoVaultRSA.create().encrypt(publicKey, "secret".toByteArray())
+val opened = vault.decrypt("rsa-key", sealed)
+```
+
+Use the same padding on both sides. For a Keystore key, the padding must match what you chose in `RSAKeyOptions`.
+
+### EC (P-256)
+
+```kotlin
+// Sign in the Keystore, verify anywhere
+val keyStore = CryptoVaultECAndroidKeyStore.create()
+val publicKey = keyStore.generateKey("signing")
+val signature = keyStore.sign("signing", "data".toByteArray())
+val ok = CryptoVaultEC.create().verify(publicKey, "data".toByteArray(), signature)
+
+// Encrypt to a public key (ECIES)
+val ec = CryptoVaultEC.create()
+val recipient = ec.generateKey()
+val cipher = ec.encrypt(recipient.publicKeyBytes, "secret".toByteArray())
+val plain = ec.decrypt(recipient.privateKeyBytes, cipher)
+
+// Agree on a key with a peer (both sides pass the same info)
+val info = "com.example.chat/v1/session-key".toByteArray()
+val sessionKey = ec.deriveAESKey(recipient.privateKeyBytes, peerPublicKey, infoBytes = info)
+```
+
+### Ed25519
+
+```kotlin
+val ed = CryptoVaultED25519.create()
+val pair = ed.generateKey()
+val signature = ed.sign(pair.privateKeyBytes, "data".toByteArray())   // 64 bytes
+val ok = ed.verify(pair.publicKeyBytes, "data".toByteArray(), signature)
+
+// Keystore key, Android 13 and above
+if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val vault = CryptoVaultED25519AndroidKeyStore.create()
+    val publicKey = vault.generateKey("ed-key")
+    val sig = vault.sign("ed-key", "data".toByteArray())              // data up to 16 KiB
+    ed.verify(publicKey, "data".toByteArray(), sig)
+}
+```
+
+### Key protection and options
+
+```kotlin
+val vault = CryptoVaultAESAndroidKeyStore.create()
+val keyManager = CryptoVaultKeyManager.create()
+
+vault.generateKey(
+    "secure-notes",
+    AESKeyOptions(
+        keySize = 256,
+        mode = AESMode.GCM,
+        protection = KeyProtection(
+            strongBoxBacked = keyManager.isStrongBoxSupported(context), // hardware chip, if the device has one
+            userAuthenticationValiditySeconds = 30,                    // user must unlock in the last 30 seconds
+        ),
+    ),
+)
+```
+
+`userAuthenticationValiditySeconds` needs the user to unlock with `BiometricPrompt` or the device credential first. If the user has not, you get `USER_NOT_AUTHENTICATED`.
+
+### Key manager and certificates
+
+```kotlin
+val keyManager = CryptoVaultKeyManager.create()
+if (keyManager.isKeyExist("notes")) keyManager.deleteKey("notes")
+
+val certificates = CryptoVaultCertificateManager.create()
+val certificate: ByteArray = certificates.getCertificate("signing")              // DER bytes
+val chain: List<ByteArray> = certificates.getCertificateChain("signing")
+val alias: String? = certificates.getCertificateAlias(certificate)               // null if none
+```
+
+### Handling errors
+
+```kotlin
+try {
+    vault.decrypt("notes", encrypted.encryptedBytes, encrypted.ivBytes)
+} catch (e: CryptoVaultException) {
+    when (e.code) {
+        CryptoVaultErrorCode.KEY_NOT_FOUND -> { /* create the key again */ }
+        CryptoVaultErrorCode.KEY_PERMANENTLY_INVALIDATED -> { /* generate the key again; old data is lost */ }
+        CryptoVaultErrorCode.USER_NOT_AUTHENTICATED -> { /* show BiometricPrompt, then retry */ }
+        CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED -> { /* data changed or wrong key */ }
+        else -> Log.e("Crypto", "Unexpected: ${e.code}", e)
+    }
+}
+```
+
 ## X25519
 
 Use X25519 when two parties need the **same key**, for example for a chat session. It does not prove who a public key belongs to, so get the peer's key from a source you trust, or verify a signature on it.
@@ -162,20 +324,20 @@ val plain = hpke.decrypt(recipient, payload, info, suite)
 
 The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultErrorCode`:
 
-| Code | Meaning |
-|---|---|
-| `STRONG_BOX_NOT_SUPPORTED` | StrongBox is not available for this device or algorithm |
-| `INVALID_KEY_SIZE` | AES allows 128 or 256, RSA 2048, 3072 or 4096 |
-| `INVALID_KEY_ALIAS` | The alias is blank |
-| `INVALID_KEY` | Key bytes could not be parsed |
-| `INVALID_ARGUMENT` | Another argument is out of range, or the input is malformed |
-| `KEY_PERMANENTLY_INVALIDATED` | Generate the key again |
-| `USER_NOT_AUTHENTICATED` | Authenticate the user first |
-| `INTEGRITY_CHECK_FAILED` | GCM data was changed, or the key is wrong |
-| `KEY_TYPE_MISMATCH` | The alias holds another type of key |
-| `KEY_NOT_FOUND` | Nothing is stored under the alias |
-| `ALGORITHM_NOT_SUPPORTED` | The Android version is too old |
-| `UNKNOWN` | Anything else; see `cause` |
+| Code | Meaning | What to do |
+|---|---|---|
+| `STRONG_BOX_NOT_SUPPORTED` | StrongBox is not available for this device or algorithm | Set `strongBoxBacked = false`, or check `isStrongBoxSupported` first |
+| `INVALID_KEY_SIZE` | AES allows 128 or 256, RSA 2048, 3072 or 4096 | Use an allowed size |
+| `INVALID_KEY_ALIAS` | The alias is blank | Pass a non-blank alias |
+| `INVALID_KEY` | Key bytes could not be parsed | Check the key format table above |
+| `INVALID_ARGUMENT` | Another argument is out of range, or the input is malformed | Read the exception message |
+| `KEY_PERMANENTLY_INVALIDATED` | The key can never be used again (for example the screen lock was removed) | Generate the key again |
+| `USER_NOT_AUTHENTICATED` | The key needs a recent unlock | Authenticate the user, then retry |
+| `INTEGRITY_CHECK_FAILED` | GCM data was changed, or the key is wrong | Treat the data as not trusted |
+| `KEY_TYPE_MISMATCH` | The alias holds another type of key | Use another alias, or delete the key first |
+| `KEY_NOT_FOUND` | Nothing is stored under the alias | Call `generateKey` first |
+| `ALGORITHM_NOT_SUPPORTED` | The Android version is too old | Check the version, or use the software class |
+| `UNKNOWN` | Anything else | Read `cause` |
 
 `verify` returns `false` for a signature that does not match.
 
@@ -226,13 +388,29 @@ This release is not source compatible.
 
 ---
 
+## ProGuard / R8
+
+No extra rules are needed. The library ships no keep rules because it uses no reflection.
+
 ## Sample app
 
-The `app` module shows every public vault feature. Run from Android Studio or:
+The `app` module has one example screen for each algorithm. Open an algorithm, pick a scenario, and the result shows in a bottom sheet. Run from Android Studio or:
 
 ```bash
 ./gradlew :app:installDebug
 ```
+
+## Build and test
+
+```bash
+./gradlew :crypto_vault:testDebugUnitTest      # unit tests
+./gradlew :crypto_vault:connectedAndroidTest   # Keystore tests, needs an emulator or device
+./gradlew :crypto_vault:ktlintCheck :crypto_vault:detekt
+```
+
+## Contributing
+
+Rules for people and AI coding tools are in [AGENTS.md](AGENTS.md). Read it before you change code.
 
 ## License
 

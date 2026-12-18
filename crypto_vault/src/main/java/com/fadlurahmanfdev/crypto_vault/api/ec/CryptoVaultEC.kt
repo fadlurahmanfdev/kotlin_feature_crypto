@@ -36,16 +36,25 @@ class CryptoVaultEC private constructor() {
         fun create(): CryptoVaultEC = CryptoVaultEC()
     }
 
-    fun generateKey(): CryptoVaultKeyPair = vaultCall("generate an EC key pair") {
-        val keyPair = newKeyPair()
-        CryptoVaultKeyPair(keyPair.private.encoded, keyPair.public.encoded)
-    }
+    fun generateKey(): CryptoVaultKeyPair =
+        vaultCall("generate an EC key pair") {
+            val keyPair = newKeyPair()
+            CryptoVaultKeyPair(keyPair.private.encoded, keyPair.public.encoded)
+        }
 
-    fun sign(privateKeyBytes: ByteArray, data: ByteArray): ByteArray = vaultCall("sign with EC") {
-        signature().signBytes(Keys.privateKey(ALGORITHM, privateKeyBytes), data)
-    }
+    fun sign(
+        privateKeyBytes: ByteArray,
+        data: ByteArray,
+    ): ByteArray =
+        vaultCall("sign with EC") {
+            signature().signBytes(Keys.privateKey(ALGORITHM, privateKeyBytes), data)
+        }
 
-    fun verify(publicKeyBytes: ByteArray, data: ByteArray, signatureBytes: ByteArray): Boolean =
+    fun verify(
+        publicKeyBytes: ByteArray,
+        data: ByteArray,
+        signatureBytes: ByteArray,
+    ): Boolean =
         vaultCall("verify an EC signature") {
             signature().verifyBytes(Keys.publicKey(ALGORITHM, publicKeyBytes), data, signatureBytes)
         }
@@ -63,31 +72,39 @@ class CryptoVaultEC private constructor() {
         peerPublicKeyBytes: ByteArray,
         saltBytes: ByteArray = ByteArray(0),
         infoBytes: ByteArray,
-    ): ByteArray = vaultCall("derive a key with ECDH") {
-        Ecdh.deriveKey(
-            KeyAgreement.getInstance("ECDH"),
-            Keys.privateKey(ALGORITHM, privateKeyBytes),
-            Keys.publicKey(ALGORITHM, peerPublicKeyBytes),
-            saltBytes,
-            infoBytes,
-        )
-    }
+    ): ByteArray =
+        vaultCall("derive a key with ECDH") {
+            Ecdh.deriveKey(
+                KeyAgreement.getInstance("ECDH"),
+                Keys.privateKey(ALGORITHM, privateKeyBytes),
+                Keys.publicKey(ALGORITHM, peerPublicKeyBytes),
+                saltBytes,
+                infoBytes,
+            )
+        }
 
     /**
      * Encrypts to a public key: ephemeral ECDH, HKDF-SHA256, AES-256-GCM.
      *
      * Returns `[4-byte big-endian length][ephemeral public key][12-byte IV][ciphertext and tag]`.
      */
-    fun encrypt(recipientPublicKeyBytes: ByteArray, plainTextBytes: ByteArray): ByteArray =
+    fun encrypt(
+        recipientPublicKeyBytes: ByteArray,
+        plainTextBytes: ByteArray,
+    ): ByteArray =
         vaultCall("encrypt with ECIES") {
             val ephemeral = newKeyPair()
-            val encrypted = withDerivedKey(ephemeral.private.encoded, recipientPublicKeyBytes) { key ->
-                AesCipher.encrypt(key, plainTextBytes, AESMode.GCM)
-            }
+            val encrypted =
+                withDerivedKey(ephemeral.private.encoded, recipientPublicKeyBytes) { key ->
+                    AesCipher.encrypt(key, plainTextBytes, AESMode.GCM)
+                }
             envelope(ephemeral.public.encoded, encrypted)
         }
 
-    fun decrypt(recipientPrivateKeyBytes: ByteArray, encryptedBytes: ByteArray): ByteArray =
+    fun decrypt(
+        recipientPrivateKeyBytes: ByteArray,
+        encryptedBytes: ByteArray,
+    ): ByteArray =
         vaultCall("decrypt with ECIES") {
             val buffer = ByteBuffer.wrap(encryptedBytes)
             val publicKeyLength = if (buffer.remaining() >= LENGTH_BYTES) buffer.int else -1
@@ -115,7 +132,10 @@ class CryptoVaultEC private constructor() {
         }
     }
 
-    private fun envelope(ephemeralPublicKey: ByteArray, encrypted: EncryptedData): ByteArray =
+    private fun envelope(
+        ephemeralPublicKey: ByteArray,
+        encrypted: EncryptedData,
+    ): ByteArray =
         ByteBuffer.allocate(
             LENGTH_BYTES + ephemeralPublicKey.size + encrypted.ivBytes.size + encrypted.encryptedBytes.size,
         )

@@ -34,7 +34,10 @@ internal object AndroidKeyStore {
         load().deleteEntry(alias)
     }
 
-    fun secretKey(alias: String, algorithm: String): SecretKey {
+    fun secretKey(
+        alias: String,
+        algorithm: String,
+    ): SecretKey {
         val key = key(alias)
         if (key !is SecretKey || !key.algorithm.equals(algorithm, ignoreCase = true)) {
             throw typeMismatch(alias, algorithm)
@@ -43,7 +46,11 @@ internal object AndroidKeyStore {
     }
 
     /** Loads a key pair and checks that its public key satisfies [matches]. */
-    fun keyPair(alias: String, type: String, matches: (encodedPublicKey: ByteArray, algorithm: String) -> Boolean): KeyPair {
+    fun keyPair(
+        alias: String,
+        type: String,
+        matches: (encodedPublicKey: ByteArray, algorithm: String) -> Boolean,
+    ): KeyPair {
         val privateKey = key(alias) as? PrivateKey ?: throw typeMismatch(alias, type)
         val publicKey = certificate(alias).publicKey
         if (!matches(publicKey.encoded, publicKey.algorithm)) throw typeMismatch(alias, type)
@@ -63,7 +70,10 @@ internal object AndroidKeyStore {
     private fun notFound(alias: String) =
         CryptoVaultException(CryptoVaultErrorCode.KEY_NOT_FOUND, "No Android Keystore entry for alias \"$alias\"")
 
-    private fun typeMismatch(alias: String, expected: String) = CryptoVaultException(
+    private fun typeMismatch(
+        alias: String,
+        expected: String,
+    ) = CryptoVaultException(
         CryptoVaultErrorCode.KEY_TYPE_MISMATCH,
         "Android Keystore entry \"$alias\" is not an $expected key",
     )
@@ -108,7 +118,10 @@ internal object AndroidKeyStore {
         return builder.build()
     }
 
-    fun generateKeyPair(algorithm: String, spec: KeyGenParameterSpec): KeyPair {
+    fun generateKeyPair(
+        algorithm: String,
+        spec: KeyGenParameterSpec,
+    ): KeyPair {
         val generator = KeyPairGenerator.getInstance(algorithm, PROVIDER)
         generator.initialize(spec)
         return generator.generateKeyPair()

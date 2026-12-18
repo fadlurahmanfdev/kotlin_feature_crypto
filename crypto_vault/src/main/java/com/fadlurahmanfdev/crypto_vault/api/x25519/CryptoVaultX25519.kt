@@ -23,10 +23,11 @@ class CryptoVaultX25519 private constructor() {
         fun create(): CryptoVaultX25519 = CryptoVaultX25519()
     }
 
-    fun generateKey(): CryptoVaultKeyPair = vaultCall("generate an X25519 key pair") {
-        val privateKey = X25519.generatePrivateKey()
-        CryptoVaultKeyPair(privateKey, X25519.publicFromPrivate(privateKey))
-    }
+    fun generateKey(): CryptoVaultKeyPair =
+        vaultCall("generate an X25519 key pair") {
+            val privateKey = X25519.generatePrivateKey()
+            CryptoVaultKeyPair(privateKey, X25519.publicFromPrivate(privateKey))
+        }
 
     /**
      * X25519 with the peer's public key, then HKDF-SHA256. Returns a 32-byte AES key.
@@ -41,15 +42,20 @@ class CryptoVaultX25519 private constructor() {
         peerPublicKeyBytes: ByteArray,
         saltBytes: ByteArray = ByteArray(0),
         infoBytes: ByteArray,
-    ): ByteArray = vaultCall("derive a key with X25519") {
-        Keys.requireSize(privateKeyBytes, Curve25519.KEY_SIZE_BYTES, "X25519 private key")
-        Keys.requireSize(peerPublicKeyBytes, Curve25519.KEY_SIZE_BYTES, "X25519 public key")
-        Ecdh.deriveKey(saltBytes, infoBytes) {
-            try {
-                X25519.computeSharedSecret(privateKeyBytes, peerPublicKeyBytes)
-            } catch (e: InvalidKeyException) {
-                throw CryptoVaultException(CryptoVaultErrorCode.INVALID_KEY, "The peer public key is not safe to use", e)
+    ): ByteArray =
+        vaultCall("derive a key with X25519") {
+            Keys.requireSize(privateKeyBytes, Curve25519.KEY_SIZE_BYTES, "X25519 private key")
+            Keys.requireSize(peerPublicKeyBytes, Curve25519.KEY_SIZE_BYTES, "X25519 public key")
+            Ecdh.deriveKey(saltBytes, infoBytes) {
+                try {
+                    X25519.computeSharedSecret(privateKeyBytes, peerPublicKeyBytes)
+                } catch (e: InvalidKeyException) {
+                    throw CryptoVaultException(
+                        CryptoVaultErrorCode.INVALID_KEY,
+                        "The peer public key is not safe to use",
+                        e,
+                    )
+                }
             }
         }
-    }
 }
