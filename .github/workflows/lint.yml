@@ -1,0 +1,50 @@
+name: Lint
+
+# Runs only for pull requests into main/master, not on pushes to them.
+on:
+  pull_request:
+    branches:
+      - main
+      - master
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: 17
+          distribution: temurin
+          cache: gradle
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: ktlint
+        run: ./gradlew :crypto_vault:ktlintCheck
+
+      # Runs even when ktlint failed, so one run reports both.
+      - name: detekt
+        if: ${{ !cancelled() }}
+        run: ./gradlew :crypto_vault:detekt
+
+      - name: Upload reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports
+          path: |
+            crypto_vault/build/reports/ktlint/
+            crypto_vault/build/reports/detekt/
+          if-no-files-found: ignore
