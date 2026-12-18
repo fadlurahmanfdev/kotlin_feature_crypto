@@ -1,0 +1,107 @@
+# AGENTS.md
+
+Guidance for any AI coding agent (Claude Code, Codex, Cursor, Copilot, Gemini CLI, Windsurf, Aider, or a chat
+model). It is the single source of truth for this repository. `CLAUDE.md` only points here.
+
+Using a tool that does not read `AGENTS.md` by itself?
+- Claude Code: reads `CLAUDE.md`, which imports this file.
+- Gemini CLI: set `context.fileName` to `["AGENTS.md"]` in its `settings.json`.
+- ChatGPT or another chat without repository access: paste this file into the project or custom instructions.
+
+## Project
+
+Android Kotlin library for cryptography: AES, RSA, EC, Ed25519, X25519 and HPKE. Keys can be held by the caller or
+kept in Android Keystore (TEE or StrongBox).
+
+| Item | Value |
+|---|---|
+| Library module | `crypto_vault` (package `com.fadlurahmanfdev.crypto_vault`) |
+| Sample module | `app` (package `com.fadlurahmanfdev.example`) |
+| Min SDK | 24 |
+| Language / JDK | Kotlin 1.9, JDK 17 |
+| Main dependency | Tink (software Ed25519, X25519, HPKE) |
+| Versions | `gradle/libs.versions.toml` |
+| Published as | `com.fadlurahmanfdev:crypto_vault` on Maven Central |
+
+## Commands
+
+```bash
+./gradlew :crypto_vault:testDebugUnitTest      # unit tests (JVM, Robolectric)
+./gradlew :crypto_vault:connectedAndroidTest   # Keystore tests, needs an emulator or device
+./gradlew :crypto_vault:ktlintCheck            # style
+./gradlew :crypto_vault:detekt                 # static analysis
+./gradlew :app:installDebug                    # sample app
+```
+
+Before you finish a change, `ktlintCheck`, `detekt` and the unit tests must pass.
+
+## Architecture
+
+- Use clean architecture where it fits and follow SOLID.
+- Keep the library easy to unit test. Put logic in `internal` so it can be tested without a device.
+- Directories under `crypto_vault/src/main/java/com/fadlurahmanfdev/crypto_vault`:
+
+| Directory | Purpose |
+|---|---|
+| `api` | User-facing classes (`CryptoVaultAES`, `CryptoVaultRSAAndroidKeyStore`, ...) |
+| `model` | Data classes and enums used by consumers |
+| `exception` | `CryptoVaultException` and `CryptoVaultErrorCode` |
+| `internal` | Internal contracts and default implementations |
+
+- Dependency direction: `api -> internal -> model / exception`.
+  - `api` may import `internal`, `model`, `exception`.
+  - `internal` must never import `api`. It may import `model`, `exception` and other `internal` classes.
+- Keep files small and focused. No god classes. Do not duplicate logic.
+
+## Code rules
+
+- The library must work on SDK >= 24. If a method needs a newer Android, mark it with `@RequiresApi` and throw
+  `ALGORITHM_NOT_SUPPORTED` on older devices.
+- The public API takes and returns plain values (`ByteArray`, `String`, `Boolean`, enums, small data classes).
+  Keystore keys are referred to by alias. Do not expose `java.security` key objects.
+- The public API throws only `CryptoVaultException`. Wrap calls with `vaultCall(...)` from `internal/VaultCall.kt`.
+- Never turn a thrown error into `null` or a default value in a public function.
+- `CryptoVaultException` keeps a minimal shape: `code`, `message`, `cause`.
+- Keep functions open to change: put tunable settings in option classes (`AESKeyOptions`, `RSAKeyOptions`,
+  `KeyProtection`) with defaults, so a new parameter can be added without breaking callers.
+- Prefer `val` and immutable models. Use meaningful names.
+- Keep keys inside the TEE or hardware-backed Keystore when applicable.
+- Style: ktlint (120 columns, see `.editorconfig`) and detekt (`config/detekt/detekt.yml`).
+- Do not change the library version (`crypto_vault/build.gradle.kts`, README) unless the user asks.
+
+## Documentation
+
+- Every public class, function and model needs KDoc.
+- `README.md` is the documentation for users.
+  - Keep the Ko-fi and Trakteer links at the top.
+  - Include a minimal example for each algorithm.
+  - Explain every `CryptoVaultErrorCode` value.
+  - Add a migration note for every breaking change.
+  - Use basic English words.
+- Every code block in the README must match the real API. Check the signature in the source first.
+
+## CI/CD
+
+Workflows are in `.github/workflows`. Use the existing variables and secrets only.
+
+| Workflow | When | What |
+|---|---|---|
+| `test.yml` | PR to `master`, push to `master` | Instrumented tests on an emulator |
+| `lint.yml` | PR to `main` or `master` | ktlint and detekt |
+| `mc-release.yml` | Tag `v*` | Test, publish to Maven Central, create GitHub release |
+
+Release order is test, then deploy, then create the release. Release notes list the commits from the previous tag to
+the current tag. If there is no previous tag, list the last 10 commits.
+
+## Sample app (`app` module)
+
+- Each algorithm has its own example activity, opened from the feature list.
+- Inside it, a list of example scenarios for that algorithm.
+- Show results in the UI (the result bottom sheet), not only in Logcat.
+
+## How to work in this repository
+
+- Plan first. For design or API changes, show a plan and wait for approval before editing code.
+- Research current best practice and check the facts. Do not guess.
+- Ask the user when a decision is open instead of assuming.
+- Do not commit, push or tag unless asked.
