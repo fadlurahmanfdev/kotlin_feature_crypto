@@ -21,7 +21,10 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKe
     }
 
     /** Creates a key under [keyStoreAlias], replacing any key already there. */
-    fun generateKey(keyStoreAlias: String, options: AESKeyOptions = AESKeyOptions()) {
+    fun generateKey(
+        keyStoreAlias: String,
+        options: AESKeyOptions = AESKeyOptions(),
+    ) {
         vaultCall("generate an AES key") {
             AndroidKeyStore.requireAlias(keyStoreAlias)
             if (options.keySize !in KEY_SIZES) {
@@ -30,16 +33,17 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKe
                     "AES key size must be one of $KEY_SIZES, but was ${options.keySize}",
                 )
             }
-            val spec = AndroidKeyStore.spec(
-                keyStoreAlias,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                options.protection,
-            ) {
-                setKeySize(options.keySize)
-                setBlockModes(AesCipher.blockMode(options.mode))
-                setEncryptionPaddings(AesCipher.padding(options.mode))
-                setRandomizedEncryptionRequired(true)
-            }
+            val spec =
+                AndroidKeyStore.spec(
+                    keyStoreAlias,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                    options.protection,
+                ) {
+                    setKeySize(options.keySize)
+                    setBlockModes(AesCipher.blockMode(options.mode))
+                    setEncryptionPaddings(AesCipher.padding(options.mode))
+                    setRandomizedEncryptionRequired(true)
+                }
             val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, AndroidKeyStore.PROVIDER)
             generator.init(spec)
             generator.generateKey()
@@ -47,7 +51,11 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKe
     }
 
     /** [mode] must be the mode the key was generated with. */
-    fun encrypt(keyStoreAlias: String, plainTextBytes: ByteArray, mode: AESMode = AESMode.GCM): EncryptedData =
+    fun encrypt(
+        keyStoreAlias: String,
+        plainTextBytes: ByteArray,
+        mode: AESMode = AESMode.GCM,
+    ): EncryptedData =
         vaultCall("encrypt with the Keystore AES key") {
             AesCipher.encrypt(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), plainTextBytes, mode)
         }
@@ -57,7 +65,8 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKe
         encryptedBytes: ByteArray,
         ivBytes: ByteArray,
         mode: AESMode = AESMode.GCM,
-    ): ByteArray = vaultCall("decrypt with the Keystore AES key") {
-        AesCipher.decrypt(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), encryptedBytes, ivBytes, mode)
-    }
+    ): ByteArray =
+        vaultCall("decrypt with the Keystore AES key") {
+            AesCipher.decrypt(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), encryptedBytes, ivBytes, mode)
+        }
 }

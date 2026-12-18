@@ -19,19 +19,21 @@ class CryptoVaultCertificateManager private constructor() {
     fun getCertificateChain(keyStoreAlias: String): List<ByteArray> =
         vaultCall("read the certificate chain") {
             AndroidKeyStore.requireAlias(keyStoreAlias)
-            val chain = AndroidKeyStore.load().getCertificateChain(keyStoreAlias)
-                ?: throw CryptoVaultException(
-                    CryptoVaultErrorCode.KEY_NOT_FOUND,
-                    "No certificate chain for alias \"$keyStoreAlias\"",
-                )
+            val chain =
+                AndroidKeyStore.load().getCertificateChain(keyStoreAlias)
+                    ?: throw CryptoVaultException(
+                        CryptoVaultErrorCode.KEY_NOT_FOUND,
+                        "No certificate chain for alias \"$keyStoreAlias\"",
+                    )
             chain.map { it.encoded }
         }
 
     /** Returns the alias that holds [certificateBytes], or `null` when there is none. */
     fun getCertificateAlias(certificateBytes: ByteArray): String? =
         vaultCall("find the certificate alias") {
-            val certificate = CertificateFactory.getInstance("X.509")
-                .generateCertificate(ByteArrayInputStream(certificateBytes))
+            val certificate =
+                CertificateFactory.getInstance("X.509")
+                    .generateCertificate(ByteArrayInputStream(certificateBytes))
             AndroidKeyStore.load().getCertificateAlias(certificate)
         }
 }

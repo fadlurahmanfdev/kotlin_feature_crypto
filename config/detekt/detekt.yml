@@ -1,0 +1,25 @@
+# Applied on top of detekt's default config (buildUponDefaultConfig = true).
+# Only the differences from the defaults are listed here.
+
+style:
+  MaxLineLength:
+    maxLineLength: 120
+  MagicNumber:
+    excludes: ['**/test/**', '**/androidTest/**']
+  ReturnCount:
+    max: 3
+
+naming:
+  PackageNaming:
+    active: false
+  FunctionNaming:
+    excludes: ['**/test/**', '**/androidTest/**']
+
+complexity:
+  TooManyFunctions:
+    active: false
+    excludes: ['**/test/**', '**/androidTest/**']
+
+exceptions:
+  TooGenericExceptionCaught:
+    active: false

@@ -15,7 +15,10 @@ class X25519VaultTest {
 
     private fun hex(value: String) = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
-    private fun assertCode(code: CryptoVaultErrorCode, block: () -> Unit) {
+    private fun assertCode(
+        code: CryptoVaultErrorCode,
+        block: () -> Unit,
+    ) {
         assertEquals(code, assertThrows(CryptoVaultException::class.java) { block() }.code)
     }
 

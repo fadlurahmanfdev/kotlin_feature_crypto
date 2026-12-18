@@ -14,14 +14,19 @@ internal object Ecdh {
         peerPublicKey: PublicKey,
         salt: ByteArray,
         info: ByteArray,
-    ): ByteArray = deriveKey(salt, info) {
-        agreement.init(privateKey)
-        agreement.doPhase(peerPublicKey, true)
-        agreement.generateSecret()
-    }
+    ): ByteArray =
+        deriveKey(salt, info) {
+            agreement.init(privateKey)
+            agreement.doPhase(peerPublicKey, true)
+            agreement.generateSecret()
+        }
 
     /** Runs HKDF-SHA256 over the shared secret from [agree], then wipes the secret. */
-    fun deriveKey(salt: ByteArray, info: ByteArray, agree: () -> ByteArray): ByteArray {
+    fun deriveKey(
+        salt: ByteArray,
+        info: ByteArray,
+        agree: () -> ByteArray,
+    ): ByteArray {
         if (info.isEmpty()) {
             throw CryptoVaultException(CryptoVaultErrorCode.INVALID_ARGUMENT, "infoBytes must not be empty")
         }

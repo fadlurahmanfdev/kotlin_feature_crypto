@@ -8,8 +8,14 @@ import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import javax.crypto.AEADBadTagException
 
+/** How many levels of [Throwable.cause] are inspected when mapping a failure. */
+private const val MAX_CAUSE_DEPTH = 8
+
 /** Runs [block] so that only [CryptoVaultException] can leave the public API. */
-internal inline fun <T> vaultCall(action: String, block: () -> T): T {
+internal inline fun <T> vaultCall(
+    action: String,
+    block: () -> T,
+): T {
     try {
         return block()
     } catch (e: CryptoVaultException) {
@@ -19,17 +25,21 @@ internal inline fun <T> vaultCall(action: String, block: () -> T): T {
     }
 }
 
-internal fun mapFailure(action: String, error: Exception): CryptoVaultException {
+internal fun mapFailure(
+    action: String,
+    error: Exception,
+): CryptoVaultException {
     // Keystore often wraps the real reason inside a generic JCA exception.
-    val causes = generateSequence<Throwable>(error) { it.cause }.take(8).toList()
-    val code = when {
-        causes.any { it is KeyPermanentlyInvalidatedException } -> CryptoVaultErrorCode.KEY_PERMANENTLY_INVALIDATED
-        causes.any { it is UserNotAuthenticatedException || it.message == "Key user not authenticated" } ->
-            CryptoVaultErrorCode.USER_NOT_AUTHENTICATED
-        causes.any { it is AEADBadTagException } -> CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && causes.any { it is StrongBoxUnavailableException } ->
-            CryptoVaultErrorCode.STRONG_BOX_NOT_SUPPORTED
-        else -> CryptoVaultErrorCode.UNKNOWN
-    }
+    val causes = generateSequence<Throwable>(error) { it.cause }.take(MAX_CAUSE_DEPTH).toList()
+    val code =
+        when {
+            causes.any { it is KeyPermanentlyInvalidatedException } -> CryptoVaultErrorCode.KEY_PERMANENTLY_INVALIDATED
+            causes.any { it is UserNotAuthenticatedException || it.message == "Key user not authenticated" } ->
+                CryptoVaultErrorCode.USER_NOT_AUTHENTICATED
+            causes.any { it is AEADBadTagException } -> CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && causes.any { it is StrongBoxUnavailableException } ->
+                CryptoVaultErrorCode.STRONG_BOX_NOT_SUPPORTED
+            else -> CryptoVaultErrorCode.UNKNOWN
+        }
     return CryptoVaultException(code, "Failed to $action: ${error.message}", error)
 }

@@ -23,7 +23,10 @@ class HPKEVaultTest {
     /** An independent RFC 9180 implementation: X25519, HKDF-SHA256, AES-256-GCM in base mode. */
     private val bouncyCastle = HPKE(HPKE.mode_base, HPKE.kem_X25519_SHA256, HPKE.kdf_HKDF_SHA256, HPKE.aead_AES_GCM256)
 
-    private fun assertCode(code: CryptoVaultErrorCode, block: () -> Unit) {
+    private fun assertCode(
+        code: CryptoVaultErrorCode,
+        block: () -> Unit,
+    ) {
         assertEquals(code, assertThrows(CryptoVaultException::class.java) { block() }.code)
     }
 

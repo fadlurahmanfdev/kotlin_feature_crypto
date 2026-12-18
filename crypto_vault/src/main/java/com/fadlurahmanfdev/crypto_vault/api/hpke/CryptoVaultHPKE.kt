@@ -40,7 +40,12 @@ class CryptoVaultHPKE private constructor() {
 
         private val register: Unit by lazy { HybridConfig.register() }
 
-        /** A real round trip, because support depends on the platform's crypto provider. */
+        /**
+         * A real round trip, because support depends on the platform's crypto provider.
+         *
+         * Only a [GeneralSecurityException] (the provider has no X-Wing, or rejects it) means "not supported".
+         * Any other exception is a real failure and is not hidden as `false`.
+         */
         private val xWingSupported: Boolean by lazy {
             try {
                 register
@@ -49,45 +54,49 @@ class CryptoVaultHPKE private constructor() {
                     .getPrimitive(RegistryConfiguration.get(), HybridEncrypt::class.java)
                     .encrypt(ByteArray(1), ByteArray(1))
                 true
-            } catch (e: Exception) {
+            } catch (expectedUnsupported: GeneralSecurityException) {
                 false
             }
         }
 
-        private fun parameters(suite: HPKESuite): HpkeParameters = HpkeParameters.builder()
-            .setKemId(
-                when (suite) {
-                    HPKESuite.X25519 -> HpkeParameters.KemId.DHKEM_X25519_HKDF_SHA256
-                    HPKESuite.X_WING -> HpkeParameters.KemId.X_WING
-                },
-            )
-            .setKdfId(HpkeParameters.KdfId.HKDF_SHA256)
-            .setAeadId(HpkeParameters.AeadId.AES_256_GCM)
-            // The plain RFC 9180 output, without Tink's key id prefix.
-            .setVariant(HpkeParameters.Variant.NO_PREFIX)
-            .build()
+        private fun parameters(suite: HPKESuite): HpkeParameters =
+            HpkeParameters.builder()
+                .setKemId(
+                    when (suite) {
+                        HPKESuite.X25519 -> HpkeParameters.KemId.DHKEM_X25519_HKDF_SHA256
+                        HPKESuite.X_WING -> HpkeParameters.KemId.X_WING
+                    },
+                )
+                .setKdfId(HpkeParameters.KdfId.HKDF_SHA256)
+                .setAeadId(HpkeParameters.AeadId.AES_256_GCM)
+                // The plain RFC 9180 output, without Tink's key id prefix.
+                .setVariant(HpkeParameters.Variant.NO_PREFIX)
+                .build()
 
         private fun newPrivateKey(suite: HPKESuite): HpkePrivateKey =
             KeysetHandle.generateNew(parameters(suite)).primary.key as HpkePrivateKey
 
-        private fun handle(key: Key): KeysetHandle = KeysetHandle.newBuilder()
-            .addEntry(KeysetHandle.importKey(key).withRandomId().makePrimary())
-            .build()
+        private fun handle(key: Key): KeysetHandle =
+            KeysetHandle.newBuilder()
+                .addEntry(KeysetHandle.importKey(key).withRandomId().makePrimary())
+                .build()
     }
 
-    fun isSupported(suite: HPKESuite): Boolean = when (suite) {
-        HPKESuite.X25519 -> true
-        HPKESuite.X_WING -> xWingSupported
-    }
+    fun isSupported(suite: HPKESuite): Boolean =
+        when (suite) {
+            HPKESuite.X25519 -> true
+            HPKESuite.X_WING -> xWingSupported
+        }
 
-    fun generateKey(suite: HPKESuite): CryptoVaultKeyPair = vaultCall("generate an HPKE key pair") {
-        prepare(suite)
-        val privateKey = newPrivateKey(suite)
-        CryptoVaultKeyPair(
-            privateKeyBytes = privateKey.privateKeyBytes.toByteArray(InsecureSecretKeyAccess.get()),
-            publicKeyBytes = privateKey.publicKey.publicKeyBytes.toByteArray(),
-        )
-    }
+    fun generateKey(suite: HPKESuite): CryptoVaultKeyPair =
+        vaultCall("generate an HPKE key pair") {
+            prepare(suite)
+            val privateKey = newPrivateKey(suite)
+            CryptoVaultKeyPair(
+                privateKeyBytes = privateKey.privateKeyBytes.toByteArray(InsecureSecretKeyAccess.get()),
+                publicKeyBytes = privateKey.publicKey.publicKeyBytes.toByteArray(),
+            )
+        }
 
     /**
      * Returns the encapsulated key followed by the cipher text and tag.
@@ -100,15 +109,16 @@ class CryptoVaultHPKE private constructor() {
         plainTextBytes: ByteArray,
         infoBytes: ByteArray,
         suite: HPKESuite,
-    ): ByteArray = vaultCall("encrypt with HPKE") {
-        requireInfo(infoBytes)
-        prepare(suite)
-        rejectingKey {
-            handle(publicKey(recipientPublicKeyBytes, suite))
-                .getPrimitive(RegistryConfiguration.get(), HybridEncrypt::class.java)
-                .encrypt(plainTextBytes, infoBytes)
+    ): ByteArray =
+        vaultCall("encrypt with HPKE") {
+            requireInfo(infoBytes)
+            prepare(suite)
+            rejectingKey {
+                handle(publicKey(recipientPublicKeyBytes, suite))
+                    .getPrimitive(RegistryConfiguration.get(), HybridEncrypt::class.java)
+                    .encrypt(plainTextBytes, infoBytes)
+            }
         }
-    }
 
     /**
      * Opens a payload from [encrypt]. Throws `INTEGRITY_CHECK_FAILED` when the payload was changed, or
@@ -119,25 +129,34 @@ class CryptoVaultHPKE private constructor() {
         encryptedBytes: ByteArray,
         infoBytes: ByteArray,
         suite: HPKESuite,
-    ): ByteArray = vaultCall("decrypt with HPKE") {
-        requireInfo(infoBytes)
-        prepare(suite)
-        val decrypter = rejectingKey {
-            val privateKey = HpkePrivateKey.create(
-                publicKey(recipientKeyPair.publicKeyBytes, suite),
-                SecretBytes.copyFrom(recipientKeyPair.privateKeyBytes, InsecureSecretKeyAccess.get()),
-            )
-            handle(privateKey).getPrimitive(RegistryConfiguration.get(), HybridDecrypt::class.java)
+    ): ByteArray =
+        vaultCall("decrypt with HPKE") {
+            requireInfo(infoBytes)
+            prepare(suite)
+            val decrypter =
+                rejectingKey {
+                    val privateKey =
+                        HpkePrivateKey.create(
+                            publicKey(recipientKeyPair.publicKeyBytes, suite),
+                            SecretBytes.copyFrom(recipientKeyPair.privateKeyBytes, InsecureSecretKeyAccess.get()),
+                        )
+                    handle(privateKey).getPrimitive(RegistryConfiguration.get(), HybridDecrypt::class.java)
+                }
+            try {
+                decrypter.decrypt(encryptedBytes, infoBytes)
+            } catch (e: GeneralSecurityException) {
+                throw CryptoVaultException(
+                    CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED,
+                    "Failed to decrypt with HPKE",
+                    e,
+                )
+            }
         }
-        try {
-            decrypter.decrypt(encryptedBytes, infoBytes)
-        } catch (e: GeneralSecurityException) {
-            throw CryptoVaultException(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED, "Failed to decrypt with HPKE", e)
-        }
-    }
 
-    private fun publicKey(bytes: ByteArray, suite: HPKESuite): HpkePublicKey =
-        HpkePublicKey.create(parameters(suite), Bytes.copyFrom(bytes), null)
+    private fun publicKey(
+        bytes: ByteArray,
+        suite: HPKESuite,
+    ): HpkePublicKey = HpkePublicKey.create(parameters(suite), Bytes.copyFrom(bytes), null)
 
     private fun prepare(suite: HPKESuite) {
         register
@@ -155,9 +174,10 @@ class CryptoVaultHPKE private constructor() {
         }
     }
 
-    private fun <T> rejectingKey(block: () -> T): T = try {
-        block()
-    } catch (e: GeneralSecurityException) {
-        throw CryptoVaultException(CryptoVaultErrorCode.INVALID_KEY, "Not a valid HPKE key: ${e.message}", e)
-    }
+    private fun <T> rejectingKey(block: () -> T): T =
+        try {
+            block()
+        } catch (e: GeneralSecurityException) {
+            throw CryptoVaultException(CryptoVaultErrorCode.INVALID_KEY, "Not a valid HPKE key: ${e.message}", e)
+        }
 }

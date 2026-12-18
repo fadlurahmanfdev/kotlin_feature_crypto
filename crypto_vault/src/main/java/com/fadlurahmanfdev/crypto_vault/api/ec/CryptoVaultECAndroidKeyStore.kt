@@ -31,27 +31,39 @@ class CryptoVaultECAndroidKeyStore private constructor() : CryptoVaultAndroidKey
     }
 
     /** Creates a key pair under [keyStoreAlias], replacing any key already there, and returns its public key. */
-    fun generateKey(keyStoreAlias: String, protection: KeyProtection = KeyProtection()): ByteArray =
+    fun generateKey(
+        keyStoreAlias: String,
+        protection: KeyProtection = KeyProtection(),
+    ): ByteArray =
         vaultCall("generate a Keystore EC key") {
             var purposes = KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 purposes = purposes or KeyProperties.PURPOSE_AGREE_KEY
             }
-            val spec = AndroidKeyStore.spec(keyStoreAlias, purposes, protection) {
-                setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)
-            }
+            val spec =
+                AndroidKeyStore.spec(keyStoreAlias, purposes, protection) {
+                    setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                    setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)
+                }
             AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec).public.encoded
         }
 
     fun getPublicKey(keyStoreAlias: String): ByteArray =
         vaultCall("read the public key") { keyPair(keyStoreAlias).public.encoded }
 
-    fun sign(keyStoreAlias: String, data: ByteArray): ByteArray = vaultCall("sign with the Keystore EC key") {
-        signature().signBytes(keyPair(keyStoreAlias).private, data)
-    }
+    fun sign(
+        keyStoreAlias: String,
+        data: ByteArray,
+    ): ByteArray =
+        vaultCall("sign with the Keystore EC key") {
+            signature().signBytes(keyPair(keyStoreAlias).private, data)
+        }
 
-    fun verify(keyStoreAlias: String, data: ByteArray, signatureBytes: ByteArray): Boolean =
+    fun verify(
+        keyStoreAlias: String,
+        data: ByteArray,
+        signatureBytes: ByteArray,
+    ): Boolean =
         vaultCall("verify with the Keystore EC key") {
             val publicKey = Keys.publicKey(ALGORITHM, keyPair(keyStoreAlias).public.encoded)
             signature().verifyBytes(publicKey, data, signatureBytes)
@@ -71,21 +83,22 @@ class CryptoVaultECAndroidKeyStore private constructor() : CryptoVaultAndroidKey
         peerPublicKeyBytes: ByteArray,
         saltBytes: ByteArray = ByteArray(0),
         infoBytes: ByteArray,
-    ): ByteArray = vaultCall("derive a key with the Keystore EC key") {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            throw CryptoVaultException(
-                CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
-                "ECDH in Android Keystore requires API ${Build.VERSION_CODES.S}",
+    ): ByteArray =
+        vaultCall("derive a key with the Keystore EC key") {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                throw CryptoVaultException(
+                    CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
+                    "ECDH in Android Keystore requires API ${Build.VERSION_CODES.S}",
+                )
+            }
+            Ecdh.deriveKey(
+                KeyAgreement.getInstance("ECDH", AndroidKeyStore.PROVIDER),
+                keyPair(keyStoreAlias).private,
+                Keys.publicKey(ALGORITHM, peerPublicKeyBytes),
+                saltBytes,
+                infoBytes,
             )
         }
-        Ecdh.deriveKey(
-            KeyAgreement.getInstance("ECDH", AndroidKeyStore.PROVIDER),
-            keyPair(keyStoreAlias).private,
-            Keys.publicKey(ALGORITHM, peerPublicKeyBytes),
-            saltBytes,
-            infoBytes,
-        )
-    }
 
     // Ed25519 and X25519 keys also report "EC", so they are excluded by their encoding.
     private fun keyPair(alias: String): KeyPair =

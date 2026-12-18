@@ -14,25 +14,34 @@ class CryptoVaultED25519 private constructor() {
         fun create(): CryptoVaultED25519 = CryptoVaultED25519()
     }
 
-    fun generateKey(): CryptoVaultKeyPair = vaultCall("generate an Ed25519 key pair") {
-        val keyPair = Ed25519Sign.KeyPair.newKeyPair()
-        CryptoVaultKeyPair(keyPair.privateKey, keyPair.publicKey)
-    }
+    fun generateKey(): CryptoVaultKeyPair =
+        vaultCall("generate an Ed25519 key pair") {
+            val keyPair = Ed25519Sign.KeyPair.newKeyPair()
+            CryptoVaultKeyPair(keyPair.privateKey, keyPair.publicKey)
+        }
 
     /** Returns a 64-byte signature. */
-    fun sign(privateKeyBytes: ByteArray, data: ByteArray): ByteArray = vaultCall("sign with Ed25519") {
-        Keys.requireSize(privateKeyBytes, Curve25519.KEY_SIZE_BYTES, "Ed25519 private key")
-        Ed25519Sign(privateKeyBytes).sign(data)
-    }
+    fun sign(
+        privateKeyBytes: ByteArray,
+        data: ByteArray,
+    ): ByteArray =
+        vaultCall("sign with Ed25519") {
+            Keys.requireSize(privateKeyBytes, Curve25519.KEY_SIZE_BYTES, "Ed25519 private key")
+            Ed25519Sign(privateKeyBytes).sign(data)
+        }
 
-    fun verify(publicKeyBytes: ByteArray, data: ByteArray, signatureBytes: ByteArray): Boolean =
+    fun verify(
+        publicKeyBytes: ByteArray,
+        data: ByteArray,
+        signatureBytes: ByteArray,
+    ): Boolean =
         vaultCall("verify an Ed25519 signature") {
             Keys.requireSize(publicKeyBytes, Curve25519.KEY_SIZE_BYTES, "Ed25519 public key")
             val verifier = Ed25519Verify(publicKeyBytes)
             try {
                 verifier.verify(signatureBytes, data)
                 true
-            } catch (e: GeneralSecurityException) {
+            } catch (expectedInvalidSignature: GeneralSecurityException) {
                 false
             }
         }

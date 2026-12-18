@@ -23,7 +23,10 @@ class SoftwareVaultTest {
     private val ec = CryptoVaultEC.create()
     private val ed25519 = CryptoVaultED25519.create()
 
-    private fun assertCode(code: CryptoVaultErrorCode, block: () -> Unit) {
+    private fun assertCode(
+        code: CryptoVaultErrorCode,
+        block: () -> Unit,
+    ) {
         assertEquals(code, assertThrows(CryptoVaultException::class.java) { block() }.code)
     }
 
