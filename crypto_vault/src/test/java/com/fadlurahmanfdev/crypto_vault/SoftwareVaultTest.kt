@@ -1,7 +1,6 @@
 package com.fadlurahmanfdev.crypto_vault
 
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
-import com.fadlurahmanfdev.crypto_vault.api.ec.CryptoVaultEC
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSA
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
@@ -20,7 +19,6 @@ class SoftwareVaultTest {
     private val aad = "com.example/v1/test".toByteArray()
     private val aes = CryptoVaultAES.create()
     private val rsa = CryptoVaultRSA.create()
-    private val ec = CryptoVaultEC.create()
     private val ed25519 = CryptoVaultED25519.create()
 
     private fun assertCode(
@@ -69,34 +67,6 @@ class SoftwareVaultTest {
         assertFalse(rsa.verify(key.publicKeyBytes, data, signature.tampered(), RSASignaturePadding.PKCS1))
         assertCode(CryptoVaultErrorCode.INVALID_KEY_SIZE) { rsa.generateKey(1024) }
         assertCode(CryptoVaultErrorCode.INVALID_KEY) { rsa.encrypt(ByteArray(3), data) }
-    }
-
-    @Test
-    fun ec_signs_encrypts_and_agrees() {
-        val alice = ec.generateKey()
-        val bob = ec.generateKey()
-
-        val signature = ec.sign(alice.privateKeyBytes, data)
-        assertTrue(ec.verify(alice.publicKeyBytes, data, signature))
-        assertFalse(ec.verify(bob.publicKeyBytes, data, signature))
-        assertFalse(ec.verify(alice.publicKeyBytes, data, ByteArray(3)))
-
-        val encrypted = ec.encrypt(bob.publicKeyBytes, data)
-        assertArrayEquals(data, ec.decrypt(bob.privateKeyBytes, encrypted))
-        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) {
-            ec.decrypt(bob.privateKeyBytes, encrypted.tampered())
-        }
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { ec.decrypt(bob.privateKeyBytes, ByteArray(2)) }
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { ec.decrypt(bob.privateKeyBytes, ByteArray(40) { -1 }) }
-
-        val info = "test/session".toByteArray()
-        val aliceKey = ec.deriveAESKey(alice.privateKeyBytes, bob.publicKeyBytes, infoBytes = info)
-        assertArrayEquals(aliceKey, ec.deriveAESKey(bob.privateKeyBytes, alice.publicKeyBytes, infoBytes = info))
-        val otherKey = ec.deriveAESKey(alice.privateKeyBytes, bob.publicKeyBytes, infoBytes = "other".toByteArray())
-        assertFalse(aliceKey.contentEquals(otherKey))
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
-            ec.deriveAESKey(alice.privateKeyBytes, bob.publicKeyBytes, infoBytes = ByteArray(0))
-        }
     }
 
     @Test

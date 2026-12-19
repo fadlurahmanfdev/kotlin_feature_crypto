@@ -8,8 +8,10 @@ import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultCertificateManager
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAESAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.api.ec.CryptoVaultEC
-import com.fadlurahmanfdev.crypto_vault.api.ec.CryptoVaultECAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDH
+import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDHAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.ecdsa.CryptoVaultECDSA
+import com.fadlurahmanfdev.crypto_vault.api.ecdsa.CryptoVaultECDSAAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.hpke.CryptoVaultHPKE
@@ -20,8 +22,11 @@ import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeySt
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.AESKeyOptions
+import com.fadlurahmanfdev.crypto_vault.model.ECDHRole
+import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.HPKESuite
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
+import com.fadlurahmanfdev.crypto_vault.model.KeyProtectionLevel
 import com.fadlurahmanfdev.crypto_vault.model.RSAEncryptionPadding
 import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.RSASignaturePadding
@@ -29,6 +34,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -97,7 +103,7 @@ class AndroidKeyStoreVaultTest {
             )
         }
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
-            CryptoVaultECAndroidKeyStore.create().sign(alias, data)
+            CryptoVaultECDSAAndroidKeyStore.create().sign(alias, aad, data)
         }
     }
 
@@ -145,30 +151,86 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
-    fun ec_signs_and_interoperates_with_software_keys() {
-        val vault = CryptoVaultECAndroidKeyStore.create()
-        val alias = alias("ec")
+    fun ecdsa_signs_raw_signatures_that_the_software_vault_verifies() {
+        val vault = CryptoVaultECDSAAndroidKeyStore.create()
+        val alias = alias("ecdsa")
         val publicKey = vault.generateKey(alias)
 
-        val signature = vault.sign(alias, data)
-        assertTrue(vault.verify(alias, data, signature))
-        assertTrue(CryptoVaultEC.create().verify(publicKey, data, signature))
-        assertFalse(vault.verify(alias, "other".toByteArray(), signature))
+        assertEquals(91, publicKey.size)
+        assertArrayEquals(publicKey, vault.getPublicKey(alias))
+        val signature = vault.sign(alias, aad, data)
+        assertEquals(64, signature.size)
+        assertTrue(vault.verify(alias, aad, data, signature))
+        assertTrue(CryptoVaultECDSA.create().verify(publicKey, aad, data, signature))
+        assertFalse(vault.verify(alias, aad, "other".toByteArray(), signature))
+        assertFalse(vault.verify(alias, "other".toByteArray(), data, signature))
+        assertFalse(vault.verify(alias, aad, data, signature.tampered()))
+        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { vault.sign(alias, ByteArray(0), data) }
+    }
+
+    @Test
+    fun ecdsa_keys_are_never_replaced_and_are_for_signing_only() {
+        val vault = CryptoVaultECDSAAndroidKeyStore.create()
+        val alias = alias("ecdsa_one_purpose")
+        vault.generateKey(alias)
+
+        assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { vault.generateKey(alias) }
+        assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { vault.sign("crypto_vault_missing", aad, data) }
+        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
+            vault.generateKey(alias("ecdsa_empty_challenge"), ECKeyOptions(attestationChallenge = ByteArray(0)))
+        }
+        val aes = alias("ecdsa_aes")
+        CryptoVaultAESAndroidKeyStore.create().generateKey(aes)
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.sign(aes, aad, data) }
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.getPublicKey(aes) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
+                CryptoVaultECDHAndroidKeyStore.create().getPublicKey(alias)
+            }
+        }
+    }
+
+    @Test
+    fun ecdsa_key_info_and_attestation() {
+        val vault = CryptoVaultECDSAAndroidKeyStore.create()
+        val alias = alias("ecdsa_info")
+        vault.generateKey(alias, ECKeyOptions(attestationChallenge = "challenge-from-server".toByteArray()))
+
+        val level = vault.getKeyInfo(alias).protectionLevel
+        assertNotEquals(KeyProtectionLevel.UNKNOWN, level)
+        assertTrue(CryptoVaultCertificateManager.create().getCertificateChain(alias).isNotEmpty())
     }
 
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
-    fun ec_derives_the_same_key_as_the_peer() {
-        val vault = CryptoVaultECAndroidKeyStore.create()
-        val software = CryptoVaultEC.create()
+    fun ecdh_keystore_key_agrees_with_a_software_key() {
+        val vault = CryptoVaultECDHAndroidKeyStore.create()
+        val software = CryptoVaultECDH.create()
         val alias = alias("ecdh")
         val publicKey = vault.generateKey(alias)
         val peer = software.generateKey()
 
-        assertArrayEquals(
-            software.deriveAESKey(peer.privateKeyBytes, publicKey, infoBytes = data),
-            vault.deriveAESKey(alias, peer.publicKeyBytes, infoBytes = data),
-        )
+        assertArrayEquals(publicKey, vault.getPublicKey(alias))
+        val deviceKey = vault.deriveAESKey(alias, peer.publicKeyBytes, ECDHRole.RESPONDER, aad)
+        val peerKey =
+            software.deriveAESKey(peer, publicKey, ECDHRole.INITIATOR, aad)
+        assertEquals(32, deviceKey.size)
+        assertArrayEquals(peerKey, deviceKey)
+        assertNotEquals(KeyProtectionLevel.UNKNOWN, vault.getKeyInfo(alias).protectionLevel)
+
+        assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { vault.generateKey(alias) }
+        assertCode(CryptoVaultErrorCode.INVALID_KEY) {
+            vault.deriveAESKey(alias, ByteArray(91), ECDHRole.RESPONDER, aad)
+        }
+        // A key for agreement cannot sign, and a key for signing cannot agree.
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
+            CryptoVaultECDSAAndroidKeyStore.create().sign(alias, aad, data)
+        }
+        val signingAlias = alias("ecdh_signing")
+        CryptoVaultECDSAAndroidKeyStore.create().generateKey(signingAlias)
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
+            vault.deriveAESKey(signingAlias, peer.publicKeyBytes, ECDHRole.RESPONDER, aad)
+        }
     }
 
     @Test
@@ -189,7 +251,7 @@ class AndroidKeyStoreVaultTest {
             vault.generateKey(alias, KeyProtection(strongBoxBacked = true))
         }
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
-            CryptoVaultECAndroidKeyStore.create().sign(alias, data)
+            CryptoVaultECDSAAndroidKeyStore.create().sign(alias, aad, data)
         }
     }
 
@@ -248,7 +310,7 @@ class AndroidKeyStoreVaultTest {
     fun certificates_are_returned_as_bytes() {
         val certificates = CryptoVaultCertificateManager.create()
         val alias = alias("cert")
-        CryptoVaultECAndroidKeyStore.create().generateKey(alias)
+        CryptoVaultECDSAAndroidKeyStore.create().generateKey(alias)
 
         val certificate = certificates.getCertificate(alias)
         assertArrayEquals(certificate, certificates.getCertificateChain(alias).first())
