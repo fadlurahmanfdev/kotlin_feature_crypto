@@ -1,11 +1,11 @@
-package com.fadlurahmanfdev.crypto_vault
+package com.fadlurahmanfdev.crypto_vault.api.ecdsa
 
+import com.fadlurahmanfdev.crypto_vault.EcTestVectors
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.assertCode
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.fixed32
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.hex
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.tampered
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.withByteFlipped
-import com.fadlurahmanfdev.crypto_vault.api.ecdsa.CryptoVaultECDSA
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,7 +17,7 @@ import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 
-class EcdsaVaultTest {
+class CryptoVaultECDSATest {
     private val ecdsa = CryptoVaultECDSA.create()
     private val context = "crypto_vault/test/v1/login-42".toByteArray()
     private val data = "sample".toByteArray()
