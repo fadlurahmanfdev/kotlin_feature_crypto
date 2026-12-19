@@ -412,27 +412,39 @@ val key = x25519.deriveAESKey(mine.privateKeyBytes, peerPublicKey, infoBytes = i
 
 ## HPKE
 
-Use HPKE to **encrypt data to someone's public key**. Only the holder of the private key can read it. This is [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180.html) in base mode, with HKDF-SHA256 and AES-256-GCM, built on Tink.
+Use HPKE to **encrypt data to someone's public key**. Only the holder of the private key can read it. This is [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180.html) in base mode, with HKDF-SHA256 and AES-256-GCM, built on Tink. HPKE is new in 4.0.0.
 
 ```kotlin
 val hpke = CryptoVaultHPKE.create()
-val suite = HPKESuite.X25519
-val info = "com.example.chat/v1/message".toByteArray()
+val info = "com.example.chat/v1/message/challenge-8f3a".toByteArray()
 
-// Recipient: create a key pair once and share only the public key.
-val recipient = hpke.generateKey(suite)
+// Recipient: create a key pair for this exchange and share only the public key.
+val recipient = hpke.generateKey()
 
 // Sender: needs only the public key.
-val payload = hpke.encrypt(recipient.publicKeyBytes, "secret".toByteArray(), info, suite)
+val payload = hpke.encrypt(recipient.publicKeyBytes, "secret".toByteArray(), info)
 
-// Recipient: decrypt.
-val plain = hpke.decrypt(recipient, payload, info, suite)
+// Recipient: decrypt, then delete the private key.
+val plain = hpke.decrypt(recipient, payload, info)
 ```
+
+Every method has a `suite` argument. The default is `HPKESuite.X25519`.
 
 - A new ephemeral key is made inside every `encrypt` call. You never handle it.
 - The recipient's private key is bytes, so store it encrypted. Android Keystore keys cannot be used with HPKE.
-- `infoBytes` is required. Sender and recipient must use the same bytes and the same suite.
-- HPKE does not prove who sent a message. Sign it, for example with Ed25519, if you need that.
+- `infoBytes` is required. Sender and recipient must use the same bytes and the same suite. Use a different `infoBytes` for each flow.
+- A payload is `enc | cipher text | tag`. `enc` is the sender's ephemeral public key (32 bytes for X25519), the tag is 16 bytes, and the cipher text is as long as the plain text. Any RFC 9180 library in base mode can open it with the same suite and `info`.
+- Plain text can be at most 16 MiB.
+- `decrypt` gives `INTEGRITY_CHECK_FAILED` with the same message for every payload it cannot open: too short, changed, made for another key, or made with another `info`.
+
+### What HPKE does not give you
+
+| Missing | What to do |
+|---|---|
+| It does not prove who sent a message | Sign the message, for example with Ed25519, if the recipient must know |
+| It does not stop replay | Put a challenge or message ID in `infoBytes`, and accept each challenge only once |
+| It is not forward secret if the recipient key is stolen later | Make a new key pair for each challenge and delete the private key after use |
+| It does not hide the length | Pad the plain text if the length is sensitive |
 
 ### X25519 or X-Wing
 
@@ -460,7 +472,7 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 | `STRONG_BOX_NOT_SUPPORTED` | StrongBox is not available for this device or algorithm | Set `strongBoxBacked = false`, or check `isStrongBoxSupported` first |
 | `INVALID_KEY_SIZE` | RSA allows 2048, 3072 or 4096 | Use an allowed size |
 | `INVALID_KEY_ALIAS` | The alias is blank | Pass a non-blank alias |
-| `INVALID_KEY` | Key bytes could not be parsed. For ECDSA and ECDH: the key is not a P-256 key, is not on the curve, or the public key does not match the private key. For Ed25519: a key is not 32 bytes, a public key is not a canonical point on the curve, or it is a small-order point | Check the key format table above |
+| `INVALID_KEY` | Key bytes could not be parsed. For ECDSA and ECDH: the key is not a P-256 key, is not on the curve, or the public key does not match the private key. For Ed25519: a key is not 32 bytes, a public key is not a canonical point on the curve, or it is a small-order point. For HPKE: a key has the wrong size, the two keys of a pair do not belong together, or an X25519 public key is a small-order point | Check the key format table above |
 | `INVALID_ARGUMENT` | Another argument is out of range, or the input is malformed | Read the exception message |
 | `KEY_PERMANENTLY_INVALIDATED` | The key can never be used again (for example the screen lock was removed) | Call `deleteKey`, then generate the key again. Data made with the old key is lost |
 | `USER_NOT_AUTHENTICATED` | The key needs a recent unlock | Authenticate the user, then retry |
@@ -475,7 +487,7 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 
 ## Upgrading to 4.0.0
 
-This release changes AES, EC and Ed25519, and it is not source compatible. **Data that 3.x made with AES cannot be read by 4.0.0**, and neither can ECIES data (`CryptoVaultEC.encrypt`). Read it with 3.x, then encrypt it again with 4.0.0 before you update the library. RSA, X25519 and HPKE are unchanged.
+This release changes AES, EC and Ed25519, and it is not source compatible. **Data that 3.x made with AES cannot be read by 4.0.0**, and neither can ECIES data (`CryptoVaultEC.encrypt`). Read it with 3.x, then encrypt it again with 4.0.0 before you update the library. RSA and X25519 are unchanged. HPKE is new in this release.
 
 ### AES
 
