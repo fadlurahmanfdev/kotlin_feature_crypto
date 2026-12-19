@@ -1,9 +1,9 @@
-package com.fadlurahmanfdev.crypto_vault
+package com.fadlurahmanfdev.crypto_vault.api.ecdh
 
+import com.fadlurahmanfdev.crypto_vault.EcTestVectors
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.assertCode
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.toHex
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.withByteFlipped
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDH
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import com.fadlurahmanfdev.crypto_vault.model.ECDHRole
@@ -15,7 +15,7 @@ import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.KeyAgreement
 
-class EcdhVaultTest {
+class CryptoVaultECDHTest {
     private val ecdh = CryptoVaultECDH.create()
     private val context = "crypto_vault/test/v1/initiator-to-responder".toByteArray()
     private val initiator = EcTestVectors.rfc5903Initiator
