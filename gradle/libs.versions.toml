@@ -16,7 +16,7 @@ bouncycastle = "1.78.1"
 vanniktechPublish = "0.29.0"
 ktlintPlugin = "12.1.1"
 ktlint = "1.2.1"
-detekt = "1.23.1"
+detekt = "1.23.8"
 dependencyCheck = "13.1.0"
 
 [libraries]
