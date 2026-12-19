@@ -30,6 +30,7 @@ kept in Android Keystore (TEE or StrongBox).
 ./gradlew :crypto_vault:connectedAndroidTest   # Keystore tests, needs an emulator or device
 ./gradlew :crypto_vault:ktlintCheck            # style
 ./gradlew :crypto_vault:detekt                 # static analysis
+./gradlew :crypto_vault:dependencyCheckAnalyze  # dependency CVE scan, key NVD_API_KEY in secure.properties
 ./gradlew :app:installDebug                    # sample app
 ```
 

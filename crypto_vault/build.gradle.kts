@@ -1,5 +1,7 @@
 import com.vanniktech.maven.publish.AndroidSingleVariantLibrary
 import com.vanniktech.maven.publish.SonatypeHost
+import org.gradle.kotlin.dsl.dependencyCheck
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.library)
@@ -7,6 +9,7 @@ plugins {
     alias(libs.plugins.vanniktech.maven.publish)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
+    alias(libs.plugins.owasp.dependency.check)
 }
 
 android {
@@ -67,6 +70,26 @@ tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
         txt.required.set(false)
         md.required.set(false)
     }
+}
+
+val secureProps = Properties()
+val secureFile: File? = rootProject.file("secure.properties")
+if (secureFile != null) {
+    if (secureFile.exists()) {
+        secureFile.inputStream().use { secureProps.load(it) }
+    } else {
+        throw Throwable("secure file ${secureFile.path} is not exist")
+    }
+} else {
+    throw Throwable("secure file is missing")
+}
+
+dependencyCheck {
+    formats = listOf("HTML", "SARIF")
+    nvd.apiKey = secureProps.getProperty("NVD_API_KEY") ?: System.getenv("NVD_API_KEY")
+    nvd.delay = 6000
+    analyzers.assemblyEnabled = false
+    analyzers.kev.enabled = false
 }
 
 dependencies {
