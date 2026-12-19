@@ -9,6 +9,8 @@ package com.fadlurahmanfdev.crypto_vault.model
  * | Ed25519 | 32-byte seed (RFC 8032) | 32 raw bytes |
  * | X25519, HPKE X25519 | 32 raw bytes (RFC 7748) | 32 raw bytes |
  * | HPKE X-Wing | 32-byte seed | 1216 raw bytes |
+ *
+ * Wipe [privateKeyBytes] with `fill(0)` when you are done with it.
  */
 data class CryptoVaultKeyPair(
     val privateKeyBytes: ByteArray,
