@@ -44,7 +44,7 @@ jobs:
 
       # The NVD database is large. Keep it between runs so only the changes are downloaded.
       - name: Cache vulnerability database
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.gradle/dependency-check-data
           key: dependency-check-data-${{ github.run_id }}
