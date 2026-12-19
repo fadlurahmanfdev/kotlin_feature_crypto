@@ -23,8 +23,14 @@ enum class CryptoVaultErrorCode {
     /** The Keystore key needs the user to authenticate first. */
     USER_NOT_AUTHENTICATED,
 
-    /** Authenticated decryption failed: the data was changed, or the key is wrong. */
+    /**
+     * Authenticated decryption failed: the data was changed or is malformed, or the key or the context
+     * (`aad`) is wrong. The cause is never said, on purpose.
+     */
     INTEGRITY_CHECK_FAILED,
+
+    /** A key already exists under the alias. Delete it first if you want to replace it. */
+    KEY_ALREADY_EXISTS,
 
     /** The alias holds a key of another type. */
     KEY_TYPE_MISMATCH,

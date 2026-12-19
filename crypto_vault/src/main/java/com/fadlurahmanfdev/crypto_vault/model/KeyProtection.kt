@@ -7,8 +7,11 @@ package com.fadlurahmanfdev.crypto_vault.model
  * @property userAuthenticationValiditySeconds `null` means no user authentication. A positive value
  *   lets the key be used for that many seconds after the user unlocks with biometrics or the device
  *   credential. Authentication on every single use is not supported.
+ * @property unlockedDeviceRequired The key can only be used while the device is unlocked (API 28+). Older
+ *   versions throw `ALGORITHM_NOT_SUPPORTED`. Do not use it for work that must run while the screen is locked.
  */
 data class KeyProtection(
     val strongBoxBacked: Boolean = false,
     val userAuthenticationValiditySeconds: Int? = null,
+    val unlockedDeviceRequired: Boolean = false,
 )

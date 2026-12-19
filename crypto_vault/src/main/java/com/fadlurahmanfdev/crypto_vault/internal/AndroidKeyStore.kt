@@ -97,6 +97,7 @@ internal object AndroidKeyStore {
             }
             builder.setIsStrongBoxBacked(true)
         }
+        if (protection.unlockedDeviceRequired) requireUnlockedDevice(builder)
         protection.userAuthenticationValiditySeconds?.let { seconds ->
             if (seconds <= 0) {
                 throw CryptoVaultException(
@@ -116,6 +117,16 @@ internal object AndroidKeyStore {
             }
         }
         return builder.build()
+    }
+
+    private fun requireUnlockedDevice(builder: KeyGenParameterSpec.Builder) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            throw CryptoVaultException(
+                CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
+                "unlockedDeviceRequired needs API ${Build.VERSION_CODES.P}",
+            )
+        }
+        builder.setUnlockedDeviceRequired(true)
     }
 
     fun generateKeyPair(

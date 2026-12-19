@@ -4,13 +4,12 @@ import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.internal.AesCipher
 import com.fadlurahmanfdev.crypto_vault.internal.Ecdh
+import com.fadlurahmanfdev.crypto_vault.internal.EncryptedData
 import com.fadlurahmanfdev.crypto_vault.internal.Keys
 import com.fadlurahmanfdev.crypto_vault.internal.signBytes
 import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
 import com.fadlurahmanfdev.crypto_vault.internal.verifyBytes
-import com.fadlurahmanfdev.crypto_vault.model.AESMode
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
-import com.fadlurahmanfdev.crypto_vault.model.EncryptedData
 import java.nio.ByteBuffer
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -96,7 +95,7 @@ class CryptoVaultEC private constructor() {
             val ephemeral = newKeyPair()
             val encrypted =
                 withDerivedKey(ephemeral.private.encoded, recipientPublicKeyBytes) { key ->
-                    AesCipher.encrypt(key, plainTextBytes, AESMode.GCM)
+                    AesCipher.encrypt(key, plainTextBytes)
                 }
             envelope(ephemeral.public.encoded, encrypted)
         }
@@ -115,7 +114,7 @@ class CryptoVaultEC private constructor() {
             val iv = ByteArray(IV_BYTES).also { buffer.get(it) }
             val cipherText = ByteArray(buffer.remaining()).also { buffer.get(it) }
             withDerivedKey(recipientPrivateKeyBytes, ephemeralPublicKey) { key ->
-                AesCipher.decrypt(key, cipherText, iv, AESMode.GCM)
+                AesCipher.decrypt(key, cipherText, iv)
             }
         }
 

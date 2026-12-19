@@ -6,7 +6,6 @@ import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSA
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import com.fadlurahmanfdev.crypto_vault.model.AESMode
 import com.fadlurahmanfdev.crypto_vault.model.RSAEncryptionPadding
 import com.fadlurahmanfdev.crypto_vault.model.RSASignaturePadding
 import org.junit.Assert.assertArrayEquals
@@ -18,6 +17,7 @@ import org.junit.Test
 
 class SoftwareVaultTest {
     private val data = "Passw0rd!".toByteArray()
+    private val aad = "com.example/v1/test".toByteArray()
     private val aes = CryptoVaultAES.create()
     private val rsa = CryptoVaultRSA.create()
     private val ec = CryptoVaultEC.create()
@@ -33,27 +33,27 @@ class SoftwareVaultTest {
     private fun ByteArray.tampered() = copyOf().also { it[it.lastIndex] = (it.last() + 1).toByte() }
 
     @Test
-    fun aes_round_trips_in_both_modes() {
-        for (size in listOf(128, 256)) {
-            val key = aes.generateKey(size)
-            assertEquals(size / 8, key.size)
-            for (mode in AESMode.values()) {
-                val encrypted = aes.encrypt(key, data, mode)
-                assertArrayEquals(data, aes.decrypt(key, encrypted.encryptedBytes, encrypted.ivBytes, mode))
-            }
-        }
+    fun aes_round_trips() {
+        val key = aes.generateKey()
+        assertEquals(32, key.size)
+        val payload = aes.encrypt(key, data, aad)
+        assertArrayEquals(data, aes.decrypt(key, payload, aad))
+        assertArrayEquals(ByteArray(0), aes.decrypt(key, aes.encrypt(key, ByteArray(0), aad), aad))
     }
 
     @Test
     fun aes_reports_errors_with_codes() {
         val key = aes.generateKey()
-        val encrypted = aes.encrypt(key, data)
-        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) {
-            aes.decrypt(key, encrypted.encryptedBytes.tampered(), encrypted.ivBytes)
-        }
-        assertCode(CryptoVaultErrorCode.INVALID_KEY_SIZE) { aes.generateKey(192) }
-        assertCode(CryptoVaultErrorCode.INVALID_KEY) { aes.encrypt(ByteArray(7), data) }
-        assertCode(CryptoVaultErrorCode.UNKNOWN) { aes.decrypt(key, encrypted.encryptedBytes, ByteArray(0)) }
+        val payload = aes.encrypt(key, data, aad)
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { aes.decrypt(key, payload.tampered(), aad) }
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { aes.decrypt(key, payload, "other".toByteArray()) }
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { aes.decrypt(aes.generateKey(), payload, aad) }
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { aes.decrypt(key, ByteArray(3), aad) }
+        assertCode(CryptoVaultErrorCode.INVALID_KEY) { aes.encrypt(ByteArray(7), data, aad) }
+        assertCode(CryptoVaultErrorCode.INVALID_KEY) { aes.encrypt(ByteArray(16), data, aad) }
+        assertCode(CryptoVaultErrorCode.INVALID_KEY) { aes.decrypt(ByteArray(24), payload, aad) }
+        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { aes.encrypt(key, data, ByteArray(0)) }
+        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { aes.decrypt(key, payload, ByteArray(0)) }
     }
 
     @Test
