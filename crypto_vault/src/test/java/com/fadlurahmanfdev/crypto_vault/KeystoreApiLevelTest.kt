@@ -1,11 +1,12 @@
 package com.fadlurahmanfdev.crypto_vault
 
 import android.annotation.SuppressLint
-import com.fadlurahmanfdev.crypto_vault.api.ec.CryptoVaultECAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDHAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
+import com.fadlurahmanfdev.crypto_vault.model.ECDHRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -42,8 +43,13 @@ class KeystoreApiLevelTest {
 
     @Test
     @Config(sdk = [24, 30])
-    fun ec_keystore_agreement_is_rejected_below_api_31() {
-        val ec = CryptoVaultECAndroidKeyStore.create()
-        assertNotSupported { ec.deriveAESKey("alias", ByteArray(91), infoBytes = byteArrayOf(1)) }
+    fun ecdh_keystore_is_rejected_below_api_31() {
+        val ecdh = CryptoVaultECDHAndroidKeyStore.create()
+        assertNotSupported { ecdh.generateKey("alias") }
+        assertNotSupported { ecdh.getPublicKey("alias") }
+        assertNotSupported { ecdh.getKeyInfo("alias") }
+        assertNotSupported {
+            ecdh.deriveAESKey("alias", ByteArray(91), ECDHRole.INITIATOR, byteArrayOf(1))
+        }
     }
 }

@@ -2,7 +2,8 @@ package com.fadlurahmanfdev.example.data
 
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.presentation.AESExampleActivity
-import com.fadlurahmanfdev.example.presentation.ECExampleActivity
+import com.fadlurahmanfdev.example.presentation.ECDHExampleActivity
+import com.fadlurahmanfdev.example.presentation.ECDSAExampleActivity
 import com.fadlurahmanfdev.example.presentation.ED25519ExampleActivity
 import com.fadlurahmanfdev.example.presentation.HPKEExampleActivity
 import com.fadlurahmanfdev.example.presentation.RSAExampleActivity
@@ -26,11 +27,17 @@ enum class AlgorithmCatalog(
         iconRes = R.drawable.ic_algorithm_rsa,
         activityClass = RSAExampleActivity::class.java,
     ),
-    EC(
-        title = "Elliptic Curve (EC)",
-        subtitle = "ECDH key exchange, ECDSA signing, and ECIES encryption",
+    ECDSA(
+        title = "ECDSA (P-256)",
+        subtitle = "Signatures with software and Keystore keys",
         iconRes = R.drawable.ic_algorithm_ec,
-        activityClass = ECExampleActivity::class.java,
+        activityClass = ECDSAExampleActivity::class.java,
+    ),
+    ECDH(
+        title = "ECDH (P-256)",
+        subtitle = "Key agreement with software and Keystore keys",
+        iconRes = R.drawable.ic_algorithm_ec,
+        activityClass = ECDHExampleActivity::class.java,
     ),
     ED25519(
         title = "ED25519",
