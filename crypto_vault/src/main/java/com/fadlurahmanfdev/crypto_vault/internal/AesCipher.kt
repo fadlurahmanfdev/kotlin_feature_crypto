@@ -1,60 +1,41 @@
 package com.fadlurahmanfdev.crypto_vault.internal
 
-import com.fadlurahmanfdev.crypto_vault.model.AESMode
-import com.fadlurahmanfdev.crypto_vault.model.EncryptedData
-import java.security.spec.AlgorithmParameterSpec
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.SecretKeySpec
 
+/** Raw AES-256-GCM on top of the JCA. [AesAead] adds the payload layout; ECIES uses this directly. */
 internal object AesCipher {
-    private const val GCM_TAG_LENGTH_BITS = 128
+    const val IV_BYTES = 12
+    const val TAG_BYTES = 16
+    private const val TAG_BITS = TAG_BYTES * 8
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
-    fun blockMode(mode: AESMode): String = mode.name
-
-    /** The padding name used when generating a Keystore key. */
-    fun padding(mode: AESMode): String = if (mode == AESMode.GCM) "NoPadding" else "PKCS7Padding"
-
-    /** PKCS5 is the name every JCA provider knows; Android Keystore only knows PKCS7. They are the same for AES. */
-    private fun cipher(
-        key: SecretKey,
-        mode: AESMode,
-    ): Cipher =
-        Cipher.getInstance(
-            when {
-                mode == AESMode.GCM -> "AES/GCM/NoPadding"
-                key is SecretKeySpec -> "AES/CBC/PKCS5Padding"
-                else -> "AES/CBC/PKCS7Padding"
-            },
-        )
-
-    /** The IV is always created by the cipher, so callers cannot reuse one by mistake. */
+    /**
+     * The IV is always created by the cipher, so callers cannot reuse one by mistake.
+     * [aadBytes] is authenticated but not encrypted. It may be empty.
+     */
     fun encrypt(
         key: SecretKey,
         plainTextBytes: ByteArray,
-        mode: AESMode,
+        aadBytes: ByteArray = ByteArray(0),
     ): EncryptedData {
-        val cipher = cipher(key, mode)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key)
+        if (aadBytes.isNotEmpty()) cipher.updateAAD(aadBytes)
         return EncryptedData(encryptedBytes = cipher.doFinal(plainTextBytes), ivBytes = cipher.iv)
     }
 
+    /** [encryptedBytes] is the cipher text followed by the tag. */
     fun decrypt(
         key: SecretKey,
         encryptedBytes: ByteArray,
         ivBytes: ByteArray,
-        mode: AESMode,
+        aadBytes: ByteArray = ByteArray(0),
     ): ByteArray {
-        val parameters: AlgorithmParameterSpec =
-            if (mode == AESMode.GCM) {
-                GCMParameterSpec(GCM_TAG_LENGTH_BITS, ivBytes)
-            } else {
-                IvParameterSpec(ivBytes)
-            }
-        val cipher = cipher(key, mode)
-        cipher.init(Cipher.DECRYPT_MODE, key, parameters)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, ivBytes))
+        if (aadBytes.isNotEmpty()) cipher.updateAAD(aadBytes)
         return cipher.doFinal(encryptedBytes)
     }
 }

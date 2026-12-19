@@ -47,8 +47,8 @@ class X25519ExampleRunner(
         aliceKey: ByteArray,
         bobKey: ByteArray,
     ): List<ResultLine> {
-        val encrypted = cryptoVaultAES.encrypt(aliceKey, plainText.toByteArray())
-        val decrypted = cryptoVaultAES.decrypt(bobKey, encrypted.encryptedBytes, encrypted.ivBytes)
+        val encrypted = cryptoVaultAES.encrypt(aliceKey, plainText.toByteArray(), sessionInfo)
+        val decrypted = cryptoVaultAES.decrypt(bobKey, encrypted, sessionInfo)
         return listOf(
             ResultLine("plain text", plainText),
             ResultLine("alice public key", alicePublicKey.base64()),
