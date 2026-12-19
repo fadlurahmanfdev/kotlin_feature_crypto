@@ -19,6 +19,12 @@ class HPKEExampleActivity : AlgorithmExampleActivity() {
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_hpke,
+            title = "Bound to a request",
+            desc = "The challenge and user are part of info. Another request, a changed byte or another key fails.",
+            enum = "HPKE_BOUND_TO_REQUEST",
+        ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_algorithm_hpke,
             title = "Encrypt with X-Wing",
             desc = "Post-quantum hybrid. Android 17, or Android 12+ with SDK extension 22.",
             enum = "HPKE_X_WING",
@@ -28,6 +34,7 @@ class HPKEExampleActivity : AlgorithmExampleActivity() {
     override fun onClicked(item: FeatureModel) {
         val result = when (item.enum) {
             "HPKE_X25519" -> runner.runX25519()
+            "HPKE_BOUND_TO_REQUEST" -> runner.runBoundToRequest()
             "HPKE_X_WING" -> runner.runXWing()
             else -> return
         }
