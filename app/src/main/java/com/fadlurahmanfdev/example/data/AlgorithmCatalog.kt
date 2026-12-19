@@ -7,7 +7,6 @@ import com.fadlurahmanfdev.example.presentation.ECDSAExampleActivity
 import com.fadlurahmanfdev.example.presentation.ED25519ExampleActivity
 import com.fadlurahmanfdev.example.presentation.HPKEExampleActivity
 import com.fadlurahmanfdev.example.presentation.RSAExampleActivity
-import com.fadlurahmanfdev.example.presentation.X25519ExampleActivity
 
 enum class AlgorithmCatalog(
     val title: String,
@@ -44,12 +43,6 @@ enum class AlgorithmCatalog(
         subtitle = "Signatures with software and Keystore keys",
         iconRes = R.drawable.ic_algorithm_ed25519,
         activityClass = ED25519ExampleActivity::class.java,
-    ),
-    X25519(
-        title = "X25519",
-        subtitle = "Key agreement with software and Keystore keys",
-        iconRes = R.drawable.ic_algorithm_x25519,
-        activityClass = X25519ExampleActivity::class.java,
     ),
     HPKE(
         title = "HPKE",

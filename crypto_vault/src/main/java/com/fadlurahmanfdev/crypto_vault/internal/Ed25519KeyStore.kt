@@ -59,7 +59,7 @@ internal object Ed25519KeyStore {
         }
     }
 
-    /** The key pair under [alias]. A key of another type, such as X25519, is `KEY_TYPE_MISMATCH`. */
+    /** The key pair under [alias]. A key of another type, such as an EC key, is `KEY_TYPE_MISMATCH`. */
     fun keyPair(alias: String): KeyPair {
         Curve25519.requireKeystoreSupport()
         return AndroidKeyStore.keyPair(alias, "Ed25519") { encoded, _ -> Curve25519.isEd25519(encoded) }
