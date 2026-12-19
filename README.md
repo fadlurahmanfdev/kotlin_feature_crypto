@@ -49,9 +49,10 @@ suspend fun encryptNote(text: String): ByteArray =
 |---|---|
 | Encrypt data with a key that never leaves the device | `CryptoVaultAESAndroidKeyStore` |
 | Encrypt data with a key I store myself | `CryptoVaultAES` |
-| Encrypt to someone's public key | `CryptoVaultHPKE` (best) or `CryptoVaultRSA` |
-| Sign data on this device | `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultRSAAndroidKeyStore` or `CryptoVaultED25519AndroidKeyStore` |
-| Check a signature from anyone | `CryptoVaultECDSA`, `CryptoVaultRSA` or `CryptoVaultED25519` |
+| Encrypt to someone's public key | `CryptoVaultHPKE` (best) or `CryptoVaultRSAOAEP` |
+| Open data that was encrypted to my RSA key, with a key that never leaves the device | `CryptoVaultRSAOAEPAndroidKeyStore` |
+| Sign data on this device | `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore` or `CryptoVaultED25519AndroidKeyStore` |
+| Check a signature from anyone | `CryptoVaultECDSA`, `CryptoVaultRSAPSS` or `CryptoVaultED25519` |
 | Agree on one shared key with a peer | `CryptoVaultX25519` or `CryptoVaultECDH` (`deriveAESKey`) |
 | Check or delete a Keystore key | `CryptoVaultKeyManager` |
 | Read a certificate of a Keystore key | `CryptoVaultCertificateManager` |
@@ -68,8 +69,10 @@ Create each vault with `ClassName.create()`.
 |---|---|---|
 | `api.aes.CryptoVaultAES` | yours | `generateKey`, `encrypt`, `decrypt` |
 | `api.aes.CryptoVaultAESAndroidKeyStore` | Keystore | `generateKey`, `encrypt`, `decrypt` |
-| `api.rsa.CryptoVaultRSA` | yours | `generateKey`, `encrypt`, `decrypt`, `sign`, `verify` |
-| `api.rsa.CryptoVaultRSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `encrypt`, `decrypt`, `sign`, `verify` |
+| `api.rsa.CryptoVaultRSAOAEP` | yours | `generateKey`, `encrypt`, `decrypt` |
+| `api.rsa.CryptoVaultRSAOAEPAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `encrypt`, `decrypt` |
+| `api.rsa.CryptoVaultRSAPSS` | yours | `generateKey`, `sign`, `verify` |
+| `api.rsa.CryptoVaultRSAPSSAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.ecdsa.CryptoVaultECDSA` | yours | `generateKey`, `sign`, `verify` |
 | `api.ecdsa.CryptoVaultECDSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.ecdh.CryptoVaultECDH` | yours | `generateKey`, `deriveAESKey` |
@@ -90,14 +93,14 @@ Methods that need a newer Android are marked with `@RequiresApi`. Lint reports a
 | `CryptoVaultED25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` | 13 (API 33) |
 | `CryptoVaultECDHAndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 12 (API 31) |
 
-Every Keystore vault also has `isKeyExist` and `deleteKey`. For `CryptoVaultAESAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultECDHAndroidKeyStore` and `CryptoVaultED25519AndroidKeyStore`, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken. For the other Keystore vaults, `generateKey` replaces any key already stored under the alias.
+Every Keystore vault also has `isKeyExist` and `deleteKey`. For `CryptoVaultAESAndroidKeyStore`, `CryptoVaultRSAOAEPAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultECDHAndroidKeyStore` and `CryptoVaultED25519AndroidKeyStore`, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken. For the other Keystore vaults, `generateKey` replaces any key already stored under the alias.
 
 ## Key and data formats
 
 | Algorithm | Public key | Private key (software) | Signature |
 |---|---|---|---|
 | AES | | 32 raw bytes | |
-| RSA | X.509 DER | PKCS#8 DER | PSS (default) or PKCS#1 v1.5, SHA-256 |
+| RSA (OAEP, PSS) | X.509 DER, 2048 to 4096 bits, exponent 65537 | PKCS#8 DER | RSA-PSS, SHA-256, as long as the modulus (384 bytes for 3072 bits) |
 | ECDSA P-256 | X.509 DER, 91 bytes | PKCS#8 DER | Raw `r` then `s`, 64 bytes |
 | ECDH P-256 | X.509 DER, 91 bytes | PKCS#8 DER | |
 | Ed25519 | 32 raw bytes | 32-byte seed | 64 bytes (`R` then `S`, RFC 8032) |
@@ -106,7 +109,7 @@ Every Keystore vault also has `isKeyExist` and `deleteKey`. For `CryptoVaultAESA
 | HPKE X-Wing | 1216 raw bytes | 32-byte seed | |
 
 - **AES:** AES-256-GCM only, with a 12-byte nonce and a 16-byte tag. The nonce is made for you. `encrypt` returns one payload: `[1-byte version, now 1][12-byte nonce][cipher text][16-byte tag]`. Keep the whole payload. `decrypt` takes it back with the same `aadBytes`. One message holds at most 16 MiB.
-- **RSA encryption:** `OAEP_SHA256` (default, MGF1 with SHA-1) or `PKCS1`.
+- **RSA:** OAEP for encryption and PSS for signatures only. PKCS#1 v1.5 is not supported. See [RSA](#rsa) for the exact payload and message, so the other side can match them.
 - **ECDSA and ECDH (P-256):** only X.509 public keys on the NIST P-256 curve are accepted. A key on another curve, a compressed point, extra bytes or a point that is not on the curve gives `INVALID_KEY`. See [ECDSA (P-256)](#ecdsa-p-256) and [ECDH (P-256)](#ecdh-p-256) for the exact message and key derivation, so the other side can match them.
 - **`deriveAESKey`:** key agreement followed by HKDF-SHA256, returning 32 bytes. For X25519, `infoBytes` is required and must not be empty: it is your app's own label for what the key is for, such as `com.example.chat/v1/session-key`. For ECDH you pass `contextBytes` and a role instead, and the library builds the HKDF info. Both sides must pass the same `saltBytes` and the same info or context. The raw shared secret is never returned.
 
@@ -179,24 +182,81 @@ How to use AES safely:
 
 ### RSA
 
+Use RSA when a peer requires it. Prefer [HPKE](#hpke) to encrypt, and [Ed25519](#ed25519) or [ECDSA](#ecdsa-p-256) to sign, when both sides support them. RSA is split by job, and a key has one job only: `CryptoVaultRSAOAEP` and `CryptoVaultRSAOAEPAndroidKeyStore` encrypt and decrypt, `CryptoVaultRSAPSS` and `CryptoVaultRSAPSSAndroidKeyStore` sign and verify. Never use one key for both.
+
 ```kotlin
-// Your own key
-val rsa = CryptoVaultRSA.create()
-val pair = rsa.generateKey()                      // 2048 bits; 3072 and 4096 are also allowed
-val cipher = rsa.encrypt(pair.publicKeyBytes, "secret".toByteArray())
-val plain = rsa.decrypt(pair.privateKeyBytes, cipher)
+// Encrypt for a recipient, who holds the private key in Android Keystore
+val keyStore = CryptoVaultRSAOAEPAndroidKeyStore.create()
+val publicKey = keyStore.generateKey("rsa-decrypt")                  // 3072 bits, 2048 if the device cannot
+val info = keyStore.getKeyInfo("rsa-decrypt")                        // real size and protection level
+val aad = "com.example.login/v1/key-17".toByteArray()                // what the message is for
+val payload = CryptoVaultRSAOAEP.create().encrypt(publicKey, "secret".toByteArray(), aad)
+val plain = keyStore.decrypt("rsa-decrypt", payload, aad)
 
-val signature = rsa.sign(pair.privateKeyBytes, "data".toByteArray())
-val ok = rsa.verify(pair.publicKeyBytes, "data".toByteArray(), signature)
+// A key held by your app
+val rsa = CryptoVaultRSAOAEP.create()
+val pair = rsa.generateKey()                                         // 3072 bits; 2048 and 4096 are also allowed
+val sealed = rsa.encrypt(pair.publicKeyBytes, "secret".toByteArray(), aad)
+val opened = rsa.decrypt(pair.privateKeyBytes, sealed, aad)
 
-// Key inside Android Keystore
-val vault = CryptoVaultRSAAndroidKeyStore.create()
-val publicKey = vault.generateKey("rsa-key")      // share this public key
-val sealed = CryptoVaultRSA.create().encrypt(publicKey, "secret".toByteArray())
-val opened = vault.decrypt("rsa-key", sealed)
+// Sign in the Keystore, verify anywhere
+val signer = CryptoVaultRSAPSSAndroidKeyStore.create()
+val signingKey = signer.generateKey("rsa-signing")                   // register this public key with the other side
+val context = "com.example.login/v1/challenge-8f3a".toByteArray()    // key ID, challenge, what it is for
+val signature = signer.sign("rsa-signing", context, "data".toByteArray())
+val ok = CryptoVaultRSAPSS.create().verify(signingKey, context, "data".toByteArray(), signature)
 ```
 
-Use the same padding on both sides. For a Keystore key, the padding must match what you chose in `RSAKeyOptions`.
+Generating an RSA key takes seconds on a phone. Do it once, off the main thread.
+
+**Encryption.** RSA does not encrypt your data. For every message the library makes a new random AES-256 key, encrypts the data with it (AES-GCM), and wraps that key with RSA-OAEP. The payload is:
+
+```text
+| version (1 byte, now 1) | wrapped key (as long as the modulus) | AES payload |
+```
+
+The AES payload is `| version (1) | nonce (12) | cipher text | tag (16) |`, the same as [AES](#aes). The wrapped key is 384 bytes for a 3072-bit key and 256 bytes for a 2048-bit key. The other side must use these settings:
+
+| Item | Value |
+|---|---|
+| Wrap | `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`, OAEP hash SHA-256, MGF1 hash **SHA-1**, empty label |
+| AES key | 32 random bytes, new for every message |
+| AES `aad` | `"crypto_vault/rsa-oaep/v1" \| wrapped key \| aadBytes`, every field with a 4-byte big-endian length in front |
+
+MGF1 uses SHA-1 because every Android Keystore supports it, so software keys and Keystore keys open each other's payloads. In Java the recipient writes it like this:
+
+```java
+OAEPParameterSpec oaep = new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT);
+Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+cipher.init(Cipher.DECRYPT_MODE, privateKey, oaep);
+byte[] aesKey = cipher.doFinal(wrappedKey); // 32 bytes. Then open the AES payload with the aad above.
+```
+
+- `aadBytes` is required and must not be empty. Put the key ID, the flow and a message ID in it. It is not secret and it is not stored in the payload, so `decrypt` needs the same bytes.
+- `plainTextBytes` is at most 16 MiB.
+- Every failure to decrypt gives `INTEGRITY_CHECK_FAILED` with the same message: a wrong key, a wrong `aadBytes`, a changed byte, a wrong length and an unknown version. Do not tell the sender why a payload failed, and rate-limit repeated failures. A key that cannot be used now (`KEY_PERMANENTLY_INVALIDATED`, `USER_NOT_AUTHENTICATED`) is reported as it is, because that does not depend on the payload.
+- RSA does not give forward secrecy, does not say who sent a message, does not stop replay and does not hide the length. Rotate keys, and put a message ID in `aadBytes`.
+
+**Signatures.** The scheme is RSASSA-PSS with SHA-256, MGF1 with SHA-256 and a 32-byte salt. What is signed is not your data alone. It is this message, where every field has a 4-byte big-endian length in front of it:
+
+```text
+"crypto_vault/rsa-pss/v1" | contextBytes | data
+```
+
+The signature is as long as the modulus. In Java the other side verifies with `Signature.getInstance("RSASSA-PSS")` and `new PSSParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, 32, 1)`.
+
+- `contextBytes` is required and must not be empty. A signature made for one context does not verify for another.
+- `verify` returns `false` for every bad signature, including one of the wrong length and a PKCS#1 v1.5 signature. It throws `INVALID_KEY` when the public key is not valid.
+- PSS adds a random salt, so two signatures of the same message differ. Do not use signature bytes as an ID.
+- `data` is at most 16 MiB. Sign a hash of bigger data.
+
+**Keys.**
+
+- A public key must be 2048 to 4096 bits with the exponent 65537. Anything else gives `INVALID_KEY`, for a key you pass in and for a key from the other side. Get the public key over a channel that you trust. Never take it from the message that you verify.
+- `RSAKeyOptions(keySize = 3072, fallbackKeySize = 2048)` is the default. The Keystore tries 3072 bits first. If the device cannot make that key (StrongBox makes 2048-bit RSA keys only), it makes a 2048-bit key. Set `fallbackKeySize = null` to fail instead. The library never goes below 2048 bits. Read the real size and the protection level with `getKeyInfo` and send them with the public key, so the other side can apply its policy.
+- A Keystore key made by `CryptoVaultRSAOAEPAndroidKeyStore` can only decrypt. A key made by `CryptoVaultRSAPSSAndroidKeyStore` can only sign. Using an alias with the wrong class gives `KEY_TYPE_MISMATCH`.
+- `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken. Call `deleteKey` first when you want to replace a key.
+- A Keystore key is lost when the app is reinstalled or the device is restored. Never keep data that it protects as the only copy, and plan how to register a new public key.
 
 ### ECDSA (P-256)
 
@@ -470,15 +530,15 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 | Code | Meaning | What to do |
 |---|---|---|
 | `STRONG_BOX_NOT_SUPPORTED` | StrongBox is not available for this device or algorithm | Set `strongBoxBacked = false`, or check `isStrongBoxSupported` first |
-| `INVALID_KEY_SIZE` | RSA allows 2048, 3072 or 4096 | Use an allowed size |
+| `INVALID_KEY_SIZE` | RSA allows 2048, 3072 or 4096 (`keySize` and `fallbackKeySize`) | Use an allowed size |
 | `INVALID_KEY_ALIAS` | The alias is blank | Pass a non-blank alias |
-| `INVALID_KEY` | Key bytes could not be parsed. For ECDSA and ECDH: the key is not a P-256 key, is not on the curve, or the public key does not match the private key. For Ed25519: a key is not 32 bytes, a public key is not a canonical point on the curve, or it is a small-order point. For HPKE: a key has the wrong size, the two keys of a pair do not belong together, or an X25519 public key is a small-order point | Check the key format table above |
+| `INVALID_KEY` | Key bytes could not be parsed. For ECDSA and ECDH: the key is not a P-256 key, is not on the curve, or the public key does not match the private key. For Ed25519: a key is not 32 bytes, a public key is not a canonical point on the curve, or it is a small-order point. For RSA: a key is not an RSA key, is smaller than 2048 or bigger than 4096 bits, or its exponent is not 65537. For HPKE: a key has the wrong size, the two keys of a pair do not belong together, or an X25519 public key is a small-order point | Check the key format table above |
 | `INVALID_ARGUMENT` | Another argument is out of range, or the input is malformed | Read the exception message |
 | `KEY_PERMANENTLY_INVALIDATED` | The key can never be used again (for example the screen lock was removed) | Call `deleteKey`, then generate the key again. Data made with the old key is lost |
 | `USER_NOT_AUTHENTICATED` | The key needs a recent unlock | Authenticate the user, then retry |
-| `INTEGRITY_CHECK_FAILED` | AES or HPKE data was changed or is malformed, or the key or `aadBytes` (AES) or `infoBytes` (HPKE) is wrong. The reason is never said, on purpose | Treat the data as not trusted |
-| `KEY_ALREADY_EXISTS` | A key already exists under the alias (`generateKey` of `CryptoVaultAESAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultECDHAndroidKeyStore` and `CryptoVaultED25519AndroidKeyStore`) | Use another alias, or call `deleteKey` first if you accept losing the old key |
-| `KEY_TYPE_MISMATCH` | The alias holds another type of key (for example an X25519 key where Ed25519 is expected), or an EC key made for the other purpose (signing or key agreement) | Use another alias, or delete the key first |
+| `INTEGRITY_CHECK_FAILED` | AES, RSA-OAEP or HPKE data was changed or is malformed, or the key or `aadBytes` (AES, RSA) or `infoBytes` (HPKE) is wrong. The reason is never said, on purpose | Treat the data as not trusted |
+| `KEY_ALREADY_EXISTS` | A key already exists under the alias (`generateKey` of `CryptoVaultAESAndroidKeyStore`, `CryptoVaultRSAOAEPAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultECDHAndroidKeyStore` and `CryptoVaultED25519AndroidKeyStore`) | Use another alias, or call `deleteKey` first if you accept losing the old key |
+| `KEY_TYPE_MISMATCH` | The alias holds another type of key (for example an X25519 key where Ed25519 is expected), an EC key made for the other purpose (signing or key agreement), or an RSA key made for the other purpose (OAEP decryption or PSS signing) | Use another alias, or delete the key first |
 | `KEY_NOT_FOUND` | Nothing is stored under the alias | Call `generateKey` first |
 | `ALGORITHM_NOT_SUPPORTED` | The Android version is too old, or the device cannot make this key in Keystore (Ed25519) | Check the version, or use the software class |
 | `UNKNOWN` | Anything else | Read `cause` |
@@ -487,7 +547,7 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 
 ## Upgrading to 4.0.0
 
-This release changes AES, EC and Ed25519, and it is not source compatible. **Data that 3.x made with AES cannot be read by 4.0.0**, and neither can ECIES data (`CryptoVaultEC.encrypt`). Read it with 3.x, then encrypt it again with 4.0.0 before you update the library. RSA and X25519 are unchanged. HPKE is new in this release.
+This release changes AES, RSA, EC and Ed25519, and it is not source compatible. **Data that 3.x made with AES cannot be read by 4.0.0**, and neither can ECIES data (`CryptoVaultEC.encrypt`) or data that 3.x encrypted with RSA. Read it with 3.x, then encrypt it again with 4.0.0 before you update the library. Keystore RSA keys that 3.x made cannot be used by 4.0.0 (`KEY_TYPE_MISMATCH`). X25519 is unchanged. HPKE is new in this release.
 
 ### AES
 
@@ -569,6 +629,37 @@ What changed:
 - A new Keystore key can only sign.
 - A device that cannot make Ed25519 keys in Keystore now throws `ALGORITHM_NOT_SUPPORTED`.
 - New: `getKeyInfo` (`KeyProtectionLevel`) and `Ed25519KeyOptions(attestationChallenge = ...)`. `generateKey` takes `Ed25519KeyOptions` instead of `KeyProtection`: use `Ed25519KeyOptions(KeyProtection(...))`.
+
+### RSA
+
+`CryptoVaultRSA` and `CryptoVaultRSAAndroidKeyStore` are gone. They are replaced by one pair of classes for each job: `CryptoVaultRSAOAEP` and `CryptoVaultRSAOAEPAndroidKeyStore` to encrypt, `CryptoVaultRSAPSS` and `CryptoVaultRSAPSSAndroidKeyStore` to sign.
+
+```kotlin
+// 3.1.0
+val cipher = rsa.encrypt(pair.publicKeyBytes, data)
+val plain = rsa.decrypt(pair.privateKeyBytes, cipher)
+val signature = rsa.sign(pair.privateKeyBytes, data)
+val ok = rsa.verify(pair.publicKeyBytes, data, signature)
+
+// 4.0.0: two classes, and a context for every call
+val payload = CryptoVaultRSAOAEP.create().encrypt(pair.publicKeyBytes, data, aad)
+val plain = CryptoVaultRSAOAEP.create().decrypt(pair.privateKeyBytes, payload, aad)
+val signature = CryptoVaultRSAPSS.create().sign(signingPair.privateKeyBytes, context, data)
+val ok = CryptoVaultRSAPSS.create().verify(signingPair.publicKeyBytes, context, data, signature)
+```
+
+What changed:
+
+- **Encryption is hybrid.** RSA no longer encrypts your data. It wraps a new AES-256 key, and the data is encrypted with that key. The payload is `version | wrapped key | AES payload`. **3.x payloads cannot be opened by 4.0.0, and 4.0.0 payloads cannot be opened by a recipient that expects plain RSA-OAEP of the data.** The recipient must follow the contract in [RSA](#rsa). The size limit of RSA-OAEP no longer applies: a message holds up to 16 MiB.
+- `encrypt` and `decrypt` need `aadBytes`, and it must not be empty. Both sides must use the same bytes.
+- `sign` and `verify` need `contextBytes`, and it must not be empty. The signed message is now `label`, `contextBytes` and `data`, each with a length in front. **Signatures from 3.x do not verify, and signatures from 4.0.0 do not verify in 3.x or in a plain RSA-PSS verifier that signs only `data`.**
+- `RSAEncryptionPadding`, `RSASignaturePadding` and PKCS#1 v1.5 are gone, for encryption and for signatures. OAEP (SHA-256, MGF1 with SHA-1) and PSS (SHA-256, MGF1 with SHA-256, 32-byte salt) are the only schemes.
+- One key has one job. A 3.x Keystore key could encrypt and sign; 4.0.0 Keystore keys cannot. Make a key for each job with a different alias.
+- The default key size is 3072 bits, not 2048. `RSAKeyOptions` is now `RSAKeyOptions(keySize, fallbackKeySize, protection, attestationChallenge)`. With the default, a device that cannot make a 3072-bit key makes a 2048-bit key. Pass `fallbackKeySize = null` to fail instead.
+- A public key outside 2048 to 4096 bits or with an exponent other than 65537 gives `INVALID_KEY`.
+- `generateKey` of the Keystore classes throws `KEY_ALREADY_EXISTS` instead of replacing a key. Call `deleteKey` first when you want to replace one.
+- Every failure to decrypt gives `INTEGRITY_CHECK_FAILED` with the same message.
+- New: `getKeyInfo` returns `RSAKeyInfo(keySize, protectionLevel)`.
 
 ## Upgrading to 3.1.0
 

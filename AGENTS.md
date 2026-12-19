@@ -44,7 +44,7 @@ Before you finish a change, `ktlintCheck`, `detekt` and the unit tests must pass
 
 | Directory | Purpose |
 |---|---|
-| `api` | User-facing classes (`CryptoVaultAES`, `CryptoVaultRSAAndroidKeyStore`, ...) |
+| `api` | User-facing classes (`CryptoVaultAES`, `CryptoVaultRSAOAEPAndroidKeyStore`, ...) |
 | `model` | Data classes and enums used by consumers |
 | `exception` | `CryptoVaultException` and `CryptoVaultErrorCode` |
 | `internal` | Internal contracts and default implementations |
