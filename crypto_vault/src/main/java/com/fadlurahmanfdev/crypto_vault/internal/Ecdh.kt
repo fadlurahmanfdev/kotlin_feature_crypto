@@ -2,25 +2,8 @@ package com.fadlurahmanfdev.crypto_vault.internal
 
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import java.security.PrivateKey
-import java.security.PublicKey
-import javax.crypto.KeyAgreement
 
 internal object Ecdh {
-    /** Runs key agreement and HKDF-SHA256 together. */
-    fun deriveKey(
-        agreement: KeyAgreement,
-        privateKey: PrivateKey,
-        peerPublicKey: PublicKey,
-        salt: ByteArray,
-        info: ByteArray,
-    ): ByteArray =
-        deriveKey(salt, info) {
-            agreement.init(privateKey)
-            agreement.doPhase(peerPublicKey, true)
-            agreement.generateSecret()
-        }
-
     /** Runs HKDF-SHA256 over the shared secret from [agree], then wipes the secret. */
     fun deriveKey(
         salt: ByteArray,

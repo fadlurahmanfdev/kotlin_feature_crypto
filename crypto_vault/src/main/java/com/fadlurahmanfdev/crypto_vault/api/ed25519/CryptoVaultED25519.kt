@@ -21,7 +21,7 @@ import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
  *
  * Rules to follow:
  * - Use one key for one purpose only. Do not use a signing key for key agreement, and do not turn it into an
- *   X25519 key.
+ *   key agreement key.
  * - Get the public key of the signer from a source you trust, such as a registration that proves the signer
  *   holds the private key. Never take the key from the message you are verifying.
  * - A signature does not hide the data, and does not stop replay. Put a challenge or a message ID in the
