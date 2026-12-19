@@ -1,6 +1,7 @@
 name: OWASP Dependency Check
 
 # Weekly scan, manual run from the Actions tab, and a reusable gate called by mc-release.yml on tags.
+# The SARIF report goes to GitHub code scanning (Security tab) and, with the HTML report, to a workflow artifact.
 on:
   schedule:
     # Every Monday at 02:00 UTC. Scheduled runs use the default branch.
@@ -23,6 +24,10 @@ jobs:
   dependency-check:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # needed by code scanning upload in private repositories
+      security-events: write # upload SARIF to code scanning
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -53,6 +58,15 @@ jobs:
 
       - name: Run OWASP dependency check
         run: ./gradlew :crypto_vault:dependencyCheckAnalyze
+
+      # The plugin writes the reports before it fails the build, so this also runs when the scan found
+      # CVSS >= 7.0. A failed upload fails the job and so blocks a release: fix the setup, see DEVELOPMENT.md.
+      - name: Upload SARIF to code scanning
+        if: ${{ !cancelled() }}
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: crypto_vault/build/reports/dependency-check/dependency-check-report.sarif
+          category: owasp-dependency-check
 
       - name: Upload reports
         if: ${{ !cancelled() }}

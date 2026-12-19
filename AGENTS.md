@@ -73,7 +73,9 @@ Before you finish a change, `ktlintCheck`, `detekt` and the unit tests must pass
 ## Documentation
 
 - Every public class, function and model needs KDoc.
-- `README.md` is the documentation for users.
+- `DEVELOPMENT.md` is for the maintainer: build and test commands, `secure.properties` setup, the dependency scan,
+  code scanning, CI troubleshooting and the sample app. Keep this kind of content out of `README.md`.
+- `README.md` is the documentation for users of the library only.
   - Keep the Ko-fi and Trakteer links at the top.
   - Include a minimal example for each algorithm.
   - Explain every `CryptoVaultErrorCode` value.
@@ -89,12 +91,16 @@ Workflows are in `.github/workflows`. Use the existing variables and secrets onl
 |---|---|---|
 | `test.yml` | PR to `master`, push to `master` | Instrumented tests on an emulator |
 | `lint.yml` | PR to `main` or `master` | ktlint and detekt |
-| `owasp-dependency-check.yml` | Weekly (Monday 02:00 UTC), manual run, called by `mc-release.yml` | OWASP dependency CVE scan, fails on CVSS >= 7.0 |
+| `owasp-dependency-check.yml` | Weekly (Monday 02:00 UTC), manual run, called by `mc-release.yml` | OWASP dependency CVE scan, fails on CVSS >= 7.0, uploads SARIF to code scanning |
 | `mc-release.yml` | Tag `v*` | Dependency scan, test, publish to Maven Central, create GitHub release |
 
 Every workflow that runs Gradle must first run `.github/actions/setup-secure-properties`: the build fails if
 `secure.properties` is missing. Only the scan passes the `NVD_API_KEY` secret to it. Accepted or false-positive CVEs go
 in `config/dependency-check/suppressions.xml`, each with a reason and an expiry date.
+
+The scan job needs `security-events: write` to upload the SARIF. A workflow that calls it (`mc-release.yml`) must grant
+the same permission to that job, because a called workflow cannot get more than its caller gives. A failed upload fails
+the job and blocks the release. Setup and fixes are in `DEVELOPMENT.md`.
 
 Release order is dependency scan, then test, then deploy, then create the release. Release notes list the commits from
 the previous tag to the current tag. If there is no previous tag, list the last 10 commits.
