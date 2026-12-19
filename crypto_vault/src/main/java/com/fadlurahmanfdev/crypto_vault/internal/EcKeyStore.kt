@@ -1,16 +1,11 @@
 package com.fadlurahmanfdev.crypto_vault.internal
 
-import android.os.Build
-import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
-import com.fadlurahmanfdev.crypto_vault.model.KeyProtectionLevel
-import java.security.KeyFactory
 import java.security.KeyPair
-import java.security.PrivateKey
 import java.security.spec.ECGenParameterSpec
 
 /** EC P-256 keys in Android Keystore. A key has exactly one purpose: signing, or key agreement. */
@@ -56,7 +51,7 @@ internal object EcKeyStore {
     ): KeyPair {
         val pair = AndroidKeyStore.keyPair(alias, "EC P-256") { _, _ -> true }
         val publicKey = publicKey(alias, pair.public.encoded)
-        val purposes = keyInfo(pair.private).purposes and EXCLUSIVE_PURPOSES
+        val purposes = KeystoreKeyInfo.of(pair.private).purposes and EXCLUSIVE_PURPOSES
         if (purposes != purpose) {
             throw mismatch(alias, "is not an EC P-256 key for ${purposeName(purpose)} only")
         }
@@ -66,7 +61,7 @@ internal object EcKeyStore {
     fun info(
         alias: String,
         purpose: Int,
-    ): ECKeyInfo = ECKeyInfo(level(keyInfo(keyPair(alias, purpose).private)))
+    ): ECKeyInfo = ECKeyInfo(KeystoreKeyInfo.level(keyPair(alias, purpose).private))
 
     private fun publicKey(
         alias: String,
@@ -80,26 +75,6 @@ internal object EcKeyStore {
                 "Android Keystore entry \"$alias\" is not an EC P-256 key",
                 e,
             )
-        }
-
-    private fun keyInfo(privateKey: PrivateKey): KeyInfo =
-        KeyFactory.getInstance(privateKey.algorithm, AndroidKeyStore.PROVIDER)
-            .getKeySpec(privateKey, KeyInfo::class.java)
-
-    @Suppress("DEPRECATION")
-    private fun level(info: KeyInfo): KeyProtectionLevel =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            when (info.securityLevel) {
-                KeyProperties.SECURITY_LEVEL_STRONGBOX -> KeyProtectionLevel.STRONG_BOX
-                KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> KeyProtectionLevel.TRUSTED_ENVIRONMENT
-                KeyProperties.SECURITY_LEVEL_UNKNOWN_SECURE -> KeyProtectionLevel.SECURE_HARDWARE
-                KeyProperties.SECURITY_LEVEL_SOFTWARE -> KeyProtectionLevel.SOFTWARE
-                else -> KeyProtectionLevel.UNKNOWN
-            }
-        } else if (info.isInsideSecureHardware) {
-            KeyProtectionLevel.SECURE_HARDWARE
-        } else {
-            KeyProtectionLevel.SOFTWARE
         }
 
     private fun purposeName(purpose: Int) = if (purpose == KeyProperties.PURPOSE_SIGN) "signing" else "key agreement"
