@@ -8,6 +8,11 @@ on:
 jobs:
   # Gate: a failed scan (CVSS >= 7.0) stops the release before anything is published.
   dependency-check:
+    # A called workflow cannot get more permission than its caller gives it.
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
     uses: ./.github/workflows/owasp-dependency-check.yml
     secrets:
       NVD_API_KEY: ${{ secrets.NVD_API_KEY }}

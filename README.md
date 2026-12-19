@@ -392,57 +392,6 @@ This release is not source compatible.
 
 No extra rules are needed. The library ships no keep rules because it uses no reflection.
 
-## Sample app
-
-The `app` module has one example screen for each algorithm. Open an algorithm, pick a scenario, and the result shows in a bottom sheet. Run from Android Studio or:
-
-```bash
-./gradlew :app:installDebug
-```
-
-## Build and test
-
-```bash
-./gradlew :crypto_vault:testDebugUnitTest      # unit tests
-./gradlew :crypto_vault:connectedAndroidTest   # Keystore tests, needs an emulator or device
-./gradlew :crypto_vault:ktlintCheck :crypto_vault:detekt
-./gradlew :crypto_vault:dependencyCheckAnalyze   # dependency security scan
-```
-
-### Local setup: `secure.properties`
-
-The build needs a file named `secure.properties` in the project root. It is not in git. If it is missing, the build stops with an error. Create it once:
-
-```properties
-NVD_API_KEY=your-nvd-api-key
-```
-
-The key is only used by the dependency scan. For other tasks you can leave the value empty (`NVD_API_KEY=`). You can get a free key from the [NVD](https://nvd.nist.gov/developers/request-an-api-key).
-
-### Dependency security scan
-
-The scan uses [OWASP Dependency-Check](https://owasp.org/www-project-dependency-check/). It looks for known vulnerabilities (CVEs) in the libraries this project uses.
-
-- It fails the build for any finding with a CVSS score of **7.0 or higher** (High and Critical).
-- It writes an HTML and a SARIF report to `crypto_vault/build/reports/`.
-- The first run is slow because it downloads the vulnerability database. Later runs are faster.
-
-In GitHub Actions the scan runs:
-
-| When | How |
-|---|---|
-| Every Monday at 02:00 UTC | Automatic |
-| Any time | Manual: Actions tab, **OWASP Dependency Check**, **Run workflow** |
-| On a release tag (`v*`) | Automatic, before publishing. A failed scan stops the release. |
-
-The workflow reads the key from the repository secret `NVD_API_KEY`.
-
-To accept a finding, or to hide a false positive, add a rule to `config/dependency-check/suppressions.xml`. The file has templates. Always write the reason, and set an `until` date for an accepted risk so it is reviewed again. A rule that is no longer used fails the build, so delete it when you update the library.
-
-## Contributing
-
-Rules for people and AI coding tools are in [AGENTS.md](AGENTS.md). Read it before you change code.
-
 ## License
 
 Apache License 2.0
