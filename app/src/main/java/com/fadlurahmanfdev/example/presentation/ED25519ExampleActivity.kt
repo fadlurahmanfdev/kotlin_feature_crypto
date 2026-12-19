@@ -16,13 +16,19 @@ class ED25519ExampleActivity : AlgorithmExampleActivity() {
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_ed25519,
             title = "Sign and verify message",
-            desc = "Generate an ED25519 key pair, sign a message, and verify the signature.",
+            desc = "Generate an ED25519 key pair, sign a message with a context, and verify the 64-byte signature.",
             enum = "ED25519_SIGN_VERIFY",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_ed25519,
+            title = "Wrong context and changed data",
+            desc = "A signature stops being valid when the context, the data or a signature byte changes.",
+            enum = "ED25519_TAMPER",
+        ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_algorithm_ed25519,
             title = "Sign and verify (Keystore)",
-            desc = "Generate an Ed25519 key inside Android Keystore, sign, and verify. API 33+.",
+            desc = "Generate an Ed25519 key inside Android Keystore, sign, and verify with both vaults. API 33+.",
             enum = "ED25519_KEYSTORE_SIGN_VERIFY",
         ),
     )
@@ -30,6 +36,7 @@ class ED25519ExampleActivity : AlgorithmExampleActivity() {
     override fun onClicked(item: FeatureModel) {
         val result = when (item.enum) {
             "ED25519_SIGN_VERIFY" -> runner.runSignAndVerify()
+            "ED25519_TAMPER" -> runner.runTamperChecks()
             "ED25519_KEYSTORE_SIGN_VERIFY" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 runner.runKeyStoreSignAndVerify()
             } else {

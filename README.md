@@ -75,7 +75,7 @@ Create each vault with `ClassName.create()`.
 | `api.ecdh.CryptoVaultECDH` | yours | `generateKey`, `deriveAESKey` |
 | `api.ecdh.CryptoVaultECDHAndroidKeyStore` | Keystore (API 31) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
 | `api.ed25519.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify` |
-| `api.ed25519.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `sign`, `verify` |
+| `api.ed25519.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.x25519.CryptoVaultX25519` | yours | `generateKey`, `deriveAESKey` |
 | `api.x25519.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `deriveAESKey` |
 | `api.hpke.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt` |
@@ -87,10 +87,10 @@ Methods that need a newer Android are marked with `@RequiresApi`. Lint reports a
 | Methods | Android |
 |---|---|
 | `CryptoVaultX25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `deriveAESKey` | 13 (API 33) |
-| `CryptoVaultED25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `sign`, `verify` | 13 (API 33) |
+| `CryptoVaultED25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` | 13 (API 33) |
 | `CryptoVaultECDHAndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 12 (API 31) |
 
-Every Keystore vault also has `isKeyExist` and `deleteKey`. For `CryptoVaultAESAndroidKeyStore`, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken. For the other Keystore vaults, `generateKey` replaces any key already stored under the alias.
+Every Keystore vault also has `isKeyExist` and `deleteKey`. For `CryptoVaultAESAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultECDHAndroidKeyStore` and `CryptoVaultED25519AndroidKeyStore`, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken. For the other Keystore vaults, `generateKey` replaces any key already stored under the alias.
 
 ## Key and data formats
 
@@ -100,7 +100,7 @@ Every Keystore vault also has `isKeyExist` and `deleteKey`. For `CryptoVaultAESA
 | RSA | X.509 DER | PKCS#8 DER | PSS (default) or PKCS#1 v1.5, SHA-256 |
 | ECDSA P-256 | X.509 DER, 91 bytes | PKCS#8 DER | Raw `r` then `s`, 64 bytes |
 | ECDH P-256 | X.509 DER, 91 bytes | PKCS#8 DER | |
-| Ed25519 | 32 raw bytes | 32-byte seed | 64 bytes |
+| Ed25519 | 32 raw bytes | 32-byte seed | 64 bytes (`R` then `S`, RFC 8032) |
 | X25519 | 32 raw bytes | 32 raw bytes | |
 | HPKE X25519 | 32 raw bytes | 32 raw bytes | |
 | HPKE X-Wing | 1216 raw bytes | 32-byte seed | |
@@ -200,7 +200,7 @@ Use the same padding on both sides. For a Keystore key, the padding must match w
 
 ### ECDSA (P-256)
 
-Use ECDSA when the private key must stay in Android Keystore hardware, or when the other side needs P-256. Use Ed25519 when both sides support it.
+Use ECDSA when the private key must stay in Android Keystore hardware, or when the other side needs P-256. Use [Ed25519](#ed25519) when both sides support it.
 
 ```kotlin
 // Sign with a key that never leaves Android Keystore
@@ -296,20 +296,53 @@ Test vector. The keys are from [RFC 5903, section 8.1](https://www.rfc-editor.or
 
 ### Ed25519
 
+Use Ed25519 when both sides support it. Many devices keep an Ed25519 Keystore key in software, so use [ECDSA (P-256)](#ecdsa-p-256) when the private key must be in secure hardware.
+
 ```kotlin
+// A key held by your app (any Android version)
 val ed = CryptoVaultED25519.create()
 val pair = ed.generateKey()
-val signature = ed.sign(pair.privateKeyBytes, "data".toByteArray())   // 64 bytes
-val ok = ed.verify(pair.publicKeyBytes, "data".toByteArray(), signature)
+val context = "com.example.login/v1/challenge-8f3a".toByteArray() // key ID, challenge, what it is for
+val signature = ed.sign(pair.privateKeyBytes, context, "data".toByteArray()) // 64 bytes
+val ok = ed.verify(pair.publicKeyBytes, context, "data".toByteArray(), signature)
 
-// Keystore key, Android 13 and above
+// A key that never leaves Android Keystore, Android 13 and above
 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-    val vault = CryptoVaultED25519AndroidKeyStore.create()
-    val publicKey = vault.generateKey("ed-key")
-    val sig = vault.sign("ed-key", "data".toByteArray())              // data up to 16 KiB
-    ed.verify(publicKey, "data".toByteArray(), sig)
+    val keyStore = CryptoVaultED25519AndroidKeyStore.create()
+    val publicKey = keyStore.generateKey("ed-key") // register this public key with the other side
+    val sig = keyStore.sign("ed-key", context, "data".toByteArray())
+    val level = keyStore.getKeyInfo("ed-key").protectionLevel // send it with the public key
+    ed.verify(publicKey, context, "data".toByteArray(), sig)
 }
 ```
+
+What is signed is not your data alone. It is this message, where **every field has a 4-byte big-endian length in front of it**:
+
+```text
+"crypto_vault/ed25519/v1" | contextBytes | data
+```
+
+The signature is plain Ed25519 ([RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html#section-5.1)) over that message, 64 bytes. A server must build the same message and then run a standard Ed25519 verify over it.
+
+- `contextBytes` is required and must not be empty. Put the key ID, the challenge or message ID, and what the signature is for in it. A signature made for one context does not verify for another.
+- `verify` returns `false` for every bad signature and does not say why. It throws `INVALID_KEY` when the public key is not 32 bytes, is not a canonical point on the curve, or is a small-order point.
+- A signature is also refused when its `S` half is not smaller than the group order, or its `R` half is a small-order point. This stops a valid signature from being rewritten into another valid one.
+- Signing is deterministic: no random value is used and none can be set. Do not use signature bytes as an ID.
+- `data` is at most 16 MiB. Sign a hash of bigger data.
+- Keystore signs at most 16 KiB in one call. That counts the whole message, not only `data`: the label, the context and the four length fields use some of it. A bigger message throws `INVALID_ARGUMENT`.
+- `CryptoVaultED25519AndroidKeyStore` below Android 13 throws `ALGORITHM_NOT_SUPPORTED`. A device that cannot make Ed25519 keys throws the same code. StrongBox does not support Ed25519 and throws `STRONG_BOX_NOT_SUPPORTED`.
+- `getKeyInfo` says where the private key is kept (`KeyProtectionLevel`). It is what the device says, not a proof. When the other side needs proof, pass `Ed25519KeyOptions(attestationChallenge = ...)` with a challenge from that side, then send `CryptoVaultCertificateManager.getCertificateChain(alias)`.
+- A Keystore key is lost when the app is reinstalled or the device is restored. Plan how to register a new public key.
+
+Test vector, to check another implementation. The key is the seed and public key of [RFC 8032, section 7.1, test 1](https://www.rfc-editor.org/rfc/rfc8032.html#section-7.1). The signature was made by the JDK Ed25519 signer, which shares no code with this library, over the message above.
+
+| Item | Value |
+|---|---|
+| Seed (hex) | `9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60` |
+| Public key (hex) | `d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a` |
+| `contextBytes` | `crypto_vault/test/v1/login-42` (UTF-8) |
+| `data` | `sample` (UTF-8) |
+| Signature (hex) | `8ce6335e0db984fb120a40f66e04078ce51240f0fc3cdc1820611ea69695d25764c2e585ea03a825efd5360f5a23f1417c3787cba4f6d9d461d68c943163a103` |
 
 ### Key protection and options
 
@@ -427,22 +460,22 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 | `STRONG_BOX_NOT_SUPPORTED` | StrongBox is not available for this device or algorithm | Set `strongBoxBacked = false`, or check `isStrongBoxSupported` first |
 | `INVALID_KEY_SIZE` | RSA allows 2048, 3072 or 4096 | Use an allowed size |
 | `INVALID_KEY_ALIAS` | The alias is blank | Pass a non-blank alias |
-| `INVALID_KEY` | Key bytes could not be parsed. For ECDSA and ECDH: the key is not a P-256 key, is not on the curve, or the public key does not match the private key | Check the key format table above |
+| `INVALID_KEY` | Key bytes could not be parsed. For ECDSA and ECDH: the key is not a P-256 key, is not on the curve, or the public key does not match the private key. For Ed25519: a key is not 32 bytes, a public key is not a canonical point on the curve, or it is a small-order point | Check the key format table above |
 | `INVALID_ARGUMENT` | Another argument is out of range, or the input is malformed | Read the exception message |
 | `KEY_PERMANENTLY_INVALIDATED` | The key can never be used again (for example the screen lock was removed) | Call `deleteKey`, then generate the key again. Data made with the old key is lost |
 | `USER_NOT_AUTHENTICATED` | The key needs a recent unlock | Authenticate the user, then retry |
 | `INTEGRITY_CHECK_FAILED` | AES or HPKE data was changed or is malformed, or the key or `aadBytes` (AES) or `infoBytes` (HPKE) is wrong. The reason is never said, on purpose | Treat the data as not trusted |
-| `KEY_ALREADY_EXISTS` | A key already exists under the alias (`generateKey` of `CryptoVaultAESAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore` and `CryptoVaultECDHAndroidKeyStore`) | Use another alias, or call `deleteKey` first if you accept losing the old key |
-| `KEY_TYPE_MISMATCH` | The alias holds another type of key, or an EC key made for the other purpose (signing or key agreement) | Use another alias, or delete the key first |
+| `KEY_ALREADY_EXISTS` | A key already exists under the alias (`generateKey` of `CryptoVaultAESAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultECDHAndroidKeyStore` and `CryptoVaultED25519AndroidKeyStore`) | Use another alias, or call `deleteKey` first if you accept losing the old key |
+| `KEY_TYPE_MISMATCH` | The alias holds another type of key (for example an X25519 key where Ed25519 is expected), or an EC key made for the other purpose (signing or key agreement) | Use another alias, or delete the key first |
 | `KEY_NOT_FOUND` | Nothing is stored under the alias | Call `generateKey` first |
-| `ALGORITHM_NOT_SUPPORTED` | The Android version is too old | Check the version, or use the software class |
+| `ALGORITHM_NOT_SUPPORTED` | The Android version is too old, or the device cannot make this key in Keystore (Ed25519) | Check the version, or use the software class |
 | `UNKNOWN` | Anything else | Read `cause` |
 
 `verify` returns `false` for a signature that does not match. It still throws `INVALID_KEY` when the public key itself is not valid.
 
 ## Upgrading to 4.0.0
 
-This release changes AES and EC, and it is not source compatible. **Data that 3.x made with AES cannot be read by 4.0.0**, and neither can ECIES data (`CryptoVaultEC.encrypt`). Read it with 3.x, then encrypt it again with 4.0.0 before you update the library. RSA, Ed25519, X25519 and HPKE are unchanged.
+This release changes AES, EC and Ed25519, and it is not source compatible. **Data that 3.x made with AES cannot be read by 4.0.0**, and neither can ECIES data (`CryptoVaultEC.encrypt`). Read it with 3.x, then encrypt it again with 4.0.0 before you update the library. RSA, X25519 and HPKE are unchanged.
 
 ### AES
 
@@ -499,6 +532,31 @@ What changed:
 - `CryptoVaultECDSAAndroidKeyStore` works on every supported Android version. `CryptoVaultECDHAndroidKeyStore` needs Android 12 (API 31).
 - New: `getKeyInfo` (`KeyProtectionLevel`) and `ECKeyOptions(attestationChallenge = ...)`.
 
+### Ed25519
+
+`CryptoVaultED25519` and `CryptoVaultED25519AndroidKeyStore` keep their names and are rebuilt. They now sign a message that carries a context, like the ECDSA classes.
+
+```kotlin
+// 3.1.0
+val signature = ed.sign(pair.privateKeyBytes, data)
+val ok = ed.verify(pair.publicKeyBytes, data, signature)
+val sig = keyStore.sign("ed-key", data)
+
+// 4.0.0: pass the context
+val signature = ed.sign(pair.privateKeyBytes, context, data)
+val ok = ed.verify(pair.publicKeyBytes, context, data, signature)
+val sig = keyStore.sign("ed-key", context, data)
+```
+
+What changed:
+
+- `sign` and `verify` need `contextBytes`, and it must not be empty. The signed message is now `label`, `contextBytes` and `data`, each with a length in front. **Signatures from 3.x do not verify, and signatures from 4.0.0 do not verify in 3.x or in a plain Ed25519 verifier that signs only `data`.** A server must build the same message before it verifies.
+- `verify` is stricter. It throws `INVALID_KEY` for a public key that is not canonical or is a small-order point, and it returns `false` for a signature with a small-order `R`. A signature whose `S` half is not smaller than the group order was already refused.
+- `generateKey` of `CryptoVaultED25519AndroidKeyStore` throws `KEY_ALREADY_EXISTS` instead of replacing a key. Call `deleteKey` first when you want to replace one.
+- The Keystore message limit of 16 KiB now counts the label, the context and the length fields, not only `data`.
+- A new Keystore key can only sign.
+- A device that cannot make Ed25519 keys in Keystore now throws `ALGORITHM_NOT_SUPPORTED`.
+- New: `getKeyInfo` (`KeyProtectionLevel`) and `Ed25519KeyOptions(attestationChallenge = ...)`. `generateKey` takes `Ed25519KeyOptions` instead of `KeyProtection`: use `Ed25519KeyOptions(KeyProtection(...))`.
 
 ## Upgrading to 3.1.0
 
