@@ -12,14 +12,14 @@ If you find my apps, libraries, or plugins helpful and would like to support the
 Android Kotlin cryptography SDK for AES, RSA, EC, Ed25519, X25519 and HPKE. Keys can be held by your code or kept inside Android Keystore (TEE or StrongBox).
 
 - **Min SDK:** 24
-- **Version:** `3.1.0`
+- **Version:** `4.0.0`
 - **Dependencies:** `androidx.annotation`, [Tink](https://github.com/tink-crypto/tink-java) (software Ed25519, X25519 and HPKE)
 
 ## Installation
 
 ```kotlin
 dependencies {
-    implementation("com.fadlurahmanfdev:crypto_vault:3.1.0")
+    implementation("com.fadlurahmanfdev:crypto_vault:4.0.0")
 }
 ```
 
@@ -30,12 +30,12 @@ dependencies {
 3. Call it off the main thread and catch `CryptoVaultException`.
 
 ```kotlin
-suspend fun encryptNote(text: String): EncryptedData =
+suspend fun encryptNote(text: String): ByteArray =
     withContext(Dispatchers.IO) {
         val aes = CryptoVaultAESAndroidKeyStore.create()
         if (!aes.isKeyExist("notes")) aes.generateKey("notes")
         try {
-            aes.encrypt("notes", text.toByteArray())
+            aes.encrypt("notes", text.toByteArray(), aadBytes = "com.example.notes/v1/note".toByteArray())
         } catch (e: CryptoVaultException) {
             Log.e("Crypto", "Failed with ${e.code}: ${e.message}", e)
             throw e
@@ -88,13 +88,13 @@ Methods that need a newer Android are marked with `@RequiresApi`. Lint reports a
 | `CryptoVaultED25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `sign`, `verify` | 13 (API 33) |
 | `CryptoVaultECAndroidKeyStore`: `deriveAESKey` | 12 (API 31) |
 
-Every Keystore vault also has `isKeyExist` and `deleteKey`. `generateKey` replaces any key already stored under the alias.
+Every Keystore vault also has `isKeyExist` and `deleteKey`. For `CryptoVaultAESAndroidKeyStore`, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken. For the other Keystore vaults, `generateKey` replaces any key already stored under the alias.
 
 ## Key and data formats
 
 | Algorithm | Public key | Private key (software) | Signature |
 |---|---|---|---|
-| AES | | 16 or 32 raw bytes | |
+| AES | | 32 raw bytes | |
 | RSA | X.509 DER | PKCS#8 DER | PSS (default) or PKCS#1 v1.5, SHA-256 |
 | EC P-256 | X.509 DER | PKCS#8 DER | ECDSA SHA-256, DER |
 | Ed25519 | 32 raw bytes | 32-byte seed | 64 bytes |
@@ -102,7 +102,7 @@ Every Keystore vault also has `isKeyExist` and `deleteKey`. `generateKey` replac
 | HPKE X25519 | 32 raw bytes | 32 raw bytes | |
 | HPKE X-Wing | 1216 raw bytes | 32-byte seed | |
 
-- **AES:** `AESMode.GCM` (default) or `AESMode.CBC` with PKCS7. The IV is always generated for you. CBC is not authenticated.
+- **AES:** AES-256-GCM only, with a 12-byte nonce and a 16-byte tag. The nonce is made for you. `encrypt` returns one payload: `[1-byte version, now 1][12-byte nonce][cipher text][16-byte tag]`. Keep the whole payload. `decrypt` takes it back with the same `aadBytes`. One message holds at most 16 MiB.
 - **RSA encryption:** `OAEP_SHA256` (default, MGF1 with SHA-1) or `PKCS1`.
 - **ECIES** (`CryptoVaultEC.encrypt`): `[4-byte big-endian length][ephemeral public key][12-byte IV][ciphertext and tag]`, AES-256-GCM.
 - **`deriveAESKey`:** key agreement followed by HKDF-SHA256, returning 32 bytes. `infoBytes` is required and must not be empty: it is your app's own label for what the key is for, such as `com.example.chat/v1/session-key`. Both sides must pass the same `saltBytes` and `infoBytes`. The raw shared secret is never returned.
@@ -113,8 +113,9 @@ Every Keystore vault also has `isKeyExist` and `deleteKey`. `generateKey` replac
 // AES key in Android Keystore
 val aes = CryptoVaultAESAndroidKeyStore.create()
 aes.generateKey("notes", AESKeyOptions(protection = KeyProtection(userAuthenticationValiditySeconds = 30)))
-val encrypted = aes.encrypt("notes", "secret".toByteArray())
-val plain = aes.decrypt("notes", encrypted.encryptedBytes, encrypted.ivBytes)
+val aad = "com.example.notes/v1/note".toByteArray() // what the message is for, same on both sides
+val payload = aes.encrypt("notes", "secret".toByteArray(), aad)
+val plain = aes.decrypt("notes", payload, aad)
 
 // Sign in the Keystore, verify anywhere
 val ec = CryptoVaultECAndroidKeyStore.create()
@@ -127,7 +128,7 @@ val x25519 = CryptoVaultX25519AndroidKeyStore.create()
 val myPublicKey = x25519.generateKey("session") // send this to the peer
 val info = "com.example.chat/v1/session-key".toByteArray() // your own label, same on both sides
 val sessionKey = x25519.deriveAESKey("session", peerPublicKey, infoBytes = info)
-CryptoVaultAES.create().encrypt(sessionKey, data)
+CryptoVaultAES.create().encrypt(sessionKey, data, aadBytes = "com.example.chat/v1/message".toByteArray())
 ```
 
 The example above with `userAuthenticationValiditySeconds` needs the user to have authenticated, with `BiometricPrompt` or a device unlock, within the last 30 seconds. Keys that require authentication on **every** use are not supported.
@@ -139,20 +140,38 @@ Each example is small on purpose. Run them off the main thread and catch `Crypto
 ### AES
 
 ```kotlin
+// What the message is for. It is not secret and it is not stored in the payload.
+// Use a different label for each kind of message, and pass the same bytes to decrypt.
+val aad = "com.example.notes/v1/note/42".toByteArray()
+
 // Your own key (software)
 val aes = CryptoVaultAES.create()
-val key = aes.generateKey()                       // 32 bytes, or aes.generateKey(128) for 16 bytes
-val encrypted = aes.encrypt(key, "secret".toByteArray())
-val plain = aes.decrypt(key, encrypted.encryptedBytes, encrypted.ivBytes)
+val key = aes.generateKey()                              // 32 bytes
+val payload = aes.encrypt(key, "secret".toByteArray(), aad)   // version + nonce + cipher text + tag
+val plain = aes.decrypt(key, payload, aad)
 
 // Key inside Android Keystore
 val vault = CryptoVaultAESAndroidKeyStore.create()
-vault.generateKey("notes")
-val box = vault.encrypt("notes", "secret".toByteArray())
-val text = vault.decrypt("notes", box.encryptedBytes, box.ivBytes)
+vault.generateKey("notes")                               // KEY_ALREADY_EXISTS if the alias is taken
+val box = vault.encrypt("notes", "secret".toByteArray(), aad)
+val text = vault.decrypt("notes", box, aad)
 ```
 
-Keep `encrypted.ivBytes` next to the cipher text. It is not secret. Use `AESMode.GCM` unless you must read old CBC data.
+Store or send the whole payload. There is no separate IV to keep.
+
+How to use AES safely:
+
+- **Context (`aadBytes`):** it is required and must not be empty. A payload made for one `aadBytes` cannot be opened with another, so a payload cannot be moved to another flow or record. Put things like the flow name, version and record ID in it.
+- **One key, one job:** use one key for one purpose. With the Keystore class, use one alias for each purpose.
+- **Passwords:** never use a password as a key. Turn it into a key with a slow password-based function and a unique salt first.
+- **Nonce limit:** each message gets a random 96-bit nonce. After about 2^32 (4 billion) messages with one key, two nonces can match, and that breaks the security. Count your messages and change the key long before that. The library cannot count for you.
+- **Big data:** one message holds at most 16 MiB, and a larger input gives `INVALID_ARGUMENT`. Split big files into chunks. Encrypt each chunk on its own, and put the chunk number and a "this is the last chunk" flag in its `aadBytes`. This stops a chunk from being dropped, repeated or moved.
+- **Keep a key you hold yourself:** do not store the 32 key bytes as they are. Encrypt them with a Keystore key and store only the result, for example `vault.encrypt("wrap-key", keyBytes, "com.example/v1/wrapped-key".toByteArray())`.
+- **Lost keys:** a Keystore key is deleted when the app is uninstalled or the device is restored, and it can be invalidated (for example when the screen lock is removed). Never keep the encrypted data as the only copy of important data. Plan how to get the data back.
+- **Replace a key:** call `deleteKey` first, then `generateKey`. Data made with the old key can then never be opened, so decrypt it and encrypt it with the new key before you delete the old one. Use a new alias for the new key if you need both for a while.
+- **Wipe:** when you are done, clear your own key and plain text arrays with `fill(0)`.
+- **Same error for every failure:** a wrong key, a wrong `aadBytes`, a changed byte, a payload that is too short and an unknown version all give `INTEGRITY_CHECK_FAILED` with the same message. Do not use any data from a failed call.
+- **What AES does not give you:** it does not say who sent a message, it does not stop a message from being sent again (put a message ID in `aadBytes` and reject repeats), and it does not hide the message length.
 
 ### RSA
 
@@ -221,11 +240,10 @@ val keyManager = CryptoVaultKeyManager.create()
 vault.generateKey(
     "secure-notes",
     AESKeyOptions(
-        keySize = 256,
-        mode = AESMode.GCM,
         protection = KeyProtection(
             strongBoxBacked = keyManager.isStrongBoxSupported(context), // hardware chip, if the device has one
             userAuthenticationValiditySeconds = 30,                    // user must unlock in the last 30 seconds
+            unlockedDeviceRequired = true,                             // key only works while unlocked (Android 9+)
         ),
     ),
 )
@@ -249,13 +267,13 @@ val alias: String? = certificates.getCertificateAlias(certificate)              
 
 ```kotlin
 try {
-    vault.decrypt("notes", encrypted.encryptedBytes, encrypted.ivBytes)
+    vault.decrypt("notes", payload, aad)
 } catch (e: CryptoVaultException) {
     when (e.code) {
         CryptoVaultErrorCode.KEY_NOT_FOUND -> { /* create the key again */ }
-        CryptoVaultErrorCode.KEY_PERMANENTLY_INVALIDATED -> { /* generate the key again; old data is lost */ }
+        CryptoVaultErrorCode.KEY_PERMANENTLY_INVALIDATED -> { /* deleteKey, then generateKey; old data is lost */ }
         CryptoVaultErrorCode.USER_NOT_AUTHENTICATED -> { /* show BiometricPrompt, then retry */ }
-        CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED -> { /* data changed or wrong key */ }
+        CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED -> { /* data changed, wrong key or wrong aad */ }
         else -> Log.e("Crypto", "Unexpected: ${e.code}", e)
     }
 }
@@ -327,19 +345,47 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 | Code | Meaning | What to do |
 |---|---|---|
 | `STRONG_BOX_NOT_SUPPORTED` | StrongBox is not available for this device or algorithm | Set `strongBoxBacked = false`, or check `isStrongBoxSupported` first |
-| `INVALID_KEY_SIZE` | AES allows 128 or 256, RSA 2048, 3072 or 4096 | Use an allowed size |
+| `INVALID_KEY_SIZE` | RSA allows 2048, 3072 or 4096 | Use an allowed size |
 | `INVALID_KEY_ALIAS` | The alias is blank | Pass a non-blank alias |
 | `INVALID_KEY` | Key bytes could not be parsed | Check the key format table above |
 | `INVALID_ARGUMENT` | Another argument is out of range, or the input is malformed | Read the exception message |
-| `KEY_PERMANENTLY_INVALIDATED` | The key can never be used again (for example the screen lock was removed) | Generate the key again |
+| `KEY_PERMANENTLY_INVALIDATED` | The key can never be used again (for example the screen lock was removed) | Call `deleteKey`, then generate the key again. Data made with the old key is lost |
 | `USER_NOT_AUTHENTICATED` | The key needs a recent unlock | Authenticate the user, then retry |
-| `INTEGRITY_CHECK_FAILED` | GCM data was changed, or the key is wrong | Treat the data as not trusted |
+| `INTEGRITY_CHECK_FAILED` | AES or HPKE data was changed or is malformed, or the key or `aadBytes` (AES) or `infoBytes` (HPKE) is wrong. The reason is never said, on purpose | Treat the data as not trusted |
+| `KEY_ALREADY_EXISTS` | A key already exists under the alias (`CryptoVaultAESAndroidKeyStore.generateKey`) | Use another alias, or call `deleteKey` first if you accept losing the old key |
 | `KEY_TYPE_MISMATCH` | The alias holds another type of key | Use another alias, or delete the key first |
 | `KEY_NOT_FOUND` | Nothing is stored under the alias | Call `generateKey` first |
 | `ALGORITHM_NOT_SUPPORTED` | The Android version is too old | Check the version, or use the software class |
 | `UNKNOWN` | Anything else | Read `cause` |
 
 `verify` returns `false` for a signature that does not match.
+
+## Upgrading to 4.0.0
+
+This release changes AES only, and it is not source compatible. **Data that 3.x made with AES cannot be read by 4.0.0.** Read it with 3.x, then encrypt it again with 4.0.0 before you update the library. ECIES, HPKE and the other algorithms are unchanged, and `CryptoVaultEC.encrypt` output is the same as before.
+
+```kotlin
+// 3.1.0
+val encrypted = aes.encrypt(key, data)
+val plain = aes.decrypt(key, encrypted.encryptedBytes, encrypted.ivBytes)
+
+// 4.0.0: pass the context (aad), and keep one payload
+val aad = "com.example.notes/v1/note".toByteArray()
+val payload = aes.encrypt(key, data, aad)
+val plain = aes.decrypt(key, payload, aad)
+```
+
+What changed:
+
+- `encrypt` and `decrypt` need `aadBytes`, and it must not be empty. Both sides must use the same bytes.
+- `encrypt` returns one `ByteArray` payload (`version`, `nonce`, `cipher text`, `tag`). `EncryptedData` and the separate `ivBytes` are gone.
+- `AESMode` is gone, so CBC is no longer possible. The only mode is AES-256-GCM. `AESKeyOptions` has only `protection`.
+- 128-bit keys are gone. `CryptoVaultAES.generateKey()` has no size argument and a key must be 32 bytes (`INVALID_KEY` otherwise).
+- `CryptoVaultAESAndroidKeyStore.generateKey` throws `KEY_ALREADY_EXISTS` instead of replacing a key. Call `deleteKey` first when you really want to replace one. This also means that after `KEY_PERMANENTLY_INVALIDATED` you call `deleteKey` before `generateKey`.
+- One message can hold at most 16 MiB.
+- Every failure to open a payload now gives `INTEGRITY_CHECK_FAILED` with the same message. A wrong IV length no longer gives `UNKNOWN`.
+- New: `KeyProtection(unlockedDeviceRequired = true)` limits a key to the time when the device is unlocked (Android 9+).
+- New error code: `KEY_ALREADY_EXISTS`.
 
 ## Upgrading to 3.1.0
 

@@ -20,7 +20,6 @@ import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeySt
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.AESKeyOptions
-import com.fadlurahmanfdev.crypto_vault.model.AESMode
 import com.fadlurahmanfdev.crypto_vault.model.HPKESuite
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.crypto_vault.model.RSAEncryptionPadding
@@ -39,10 +38,16 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidKeyStoreVaultTest {
     private val data = "Passw0rd!".toByteArray()
+    private val aad = "com.example/v1/test".toByteArray()
     private val keys = CryptoVaultKeyManager.create()
     private val aliases = mutableListOf<String>()
 
-    private fun alias(name: String) = "crypto_vault_test_$name".also { aliases += it }
+    /** Removes a key left by an earlier run that stopped early, because AES `generateKey` will not replace it. */
+    private fun alias(name: String) =
+        "crypto_vault_test_$name".also {
+            aliases += it
+            keys.deleteKey(it)
+        }
 
     @After
     fun tearDown() = aliases.forEach { keys.deleteKey(it) }
@@ -57,15 +62,18 @@ class AndroidKeyStoreVaultTest {
     private fun ByteArray.tampered() = copyOf().also { it[it.lastIndex] = (it.last() + 1).toByte() }
 
     @Test
-    fun aes_round_trips_in_both_modes() {
+    fun aes_round_trips_and_makes_a_new_nonce_each_time() {
         val vault = CryptoVaultAESAndroidKeyStore.create()
-        for (mode in AESMode.values()) {
-            val alias = alias("aes_$mode")
-            vault.generateKey(alias, AESKeyOptions(mode = mode))
-            val encrypted = vault.encrypt(alias, data, mode)
-            assertArrayEquals(data, vault.decrypt(alias, encrypted.encryptedBytes, encrypted.ivBytes, mode))
-            assertTrue(vault.isKeyExist(alias))
-        }
+        val alias = alias("aes")
+        vault.generateKey(alias)
+        val first = vault.encrypt(alias, data, aad)
+        val second = vault.encrypt(alias, data, aad)
+
+        assertArrayEquals(data, vault.decrypt(alias, first, aad))
+        assertEquals(1 + 12 + data.size + 16, first.size)
+        assertEquals(1, first[0].toInt())
+        assertFalse(first.copyOfRange(1, 13).contentEquals(second.copyOfRange(1, 13)))
+        assertTrue(vault.isKeyExist(alias))
     }
 
     @Test
@@ -73,20 +81,38 @@ class AndroidKeyStoreVaultTest {
         val vault = CryptoVaultAESAndroidKeyStore.create()
         val alias = alias("aes_errors")
         vault.generateKey(alias)
-        val encrypted = vault.encrypt(alias, data)
+        val payload = vault.encrypt(alias, data, aad)
 
-        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) {
-            vault.decrypt(alias, encrypted.encryptedBytes.tampered(), encrypted.ivBytes)
-        }
-        assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { vault.encrypt("crypto_vault_missing", data) }
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { vault.decrypt(alias, payload.tampered(), aad) }
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { vault.decrypt(alias, payload, "other".toByteArray()) }
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { vault.decrypt(alias, ByteArray(3), aad) }
+        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { vault.encrypt(alias, data, ByteArray(0)) }
+        assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { vault.generateKey(alias) }
+        assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { vault.encrypt("crypto_vault_missing", data, aad) }
         assertCode(CryptoVaultErrorCode.INVALID_KEY_ALIAS) { vault.generateKey(" ") }
-        assertCode(CryptoVaultErrorCode.INVALID_KEY_SIZE) { vault.generateKey(alias, AESKeyOptions(keySize = 192)) }
         assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
-            vault.generateKey(alias, AESKeyOptions(protection = KeyProtection(userAuthenticationValiditySeconds = 0)))
+            vault.generateKey(
+                alias("aes_bad_protection"),
+                AESKeyOptions(protection = KeyProtection(userAuthenticationValiditySeconds = 0)),
+            )
         }
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
             CryptoVaultECAndroidKeyStore.create().sign(alias, data)
         }
+    }
+
+    @Test
+    fun aes_key_can_be_replaced_after_it_is_deleted() {
+        val vault = CryptoVaultAESAndroidKeyStore.create()
+        val alias = alias("aes_replace")
+        vault.generateKey(alias)
+        val payload = vault.encrypt(alias, data, aad)
+
+        vault.deleteKey(alias)
+        vault.generateKey(alias)
+
+        // The new key cannot open what the old key made.
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { vault.decrypt(alias, payload, aad) }
     }
 
     @Test
@@ -184,8 +210,8 @@ class AndroidKeyStoreVaultTest {
         }
 
         val aes = CryptoVaultAES.create()
-        val encrypted = aes.encrypt(aliceKey, data)
-        assertArrayEquals(data, aes.decrypt(aliceKey, encrypted.encryptedBytes, encrypted.ivBytes))
+        val payload = aes.encrypt(aliceKey, data, aad)
+        assertArrayEquals(data, aes.decrypt(aliceKey, payload, aad))
     }
 
     @Test
@@ -237,8 +263,8 @@ class AndroidKeyStoreVaultTest {
         val supported = keys.isStrongBoxSupported(InstrumentationRegistry.getInstrumentation().targetContext)
         if (supported) {
             vault.generateKey(alias, AESKeyOptions(protection = KeyProtection(strongBoxBacked = true)))
-            val encrypted = vault.encrypt(alias, data)
-            assertArrayEquals(data, vault.decrypt(alias, encrypted.encryptedBytes, encrypted.ivBytes))
+            val payload = vault.encrypt(alias, data, aad)
+            assertArrayEquals(data, vault.decrypt(alias, payload, aad))
         } else {
             assertCode(CryptoVaultErrorCode.STRONG_BOX_NOT_SUPPORTED) {
                 vault.generateKey(alias, AESKeyOptions(protection = KeyProtection(strongBoxBacked = true)))

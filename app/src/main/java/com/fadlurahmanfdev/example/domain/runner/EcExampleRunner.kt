@@ -63,14 +63,14 @@ class EcExampleRunner(
         }
 
     private fun exchangeResult(bobKey: ByteArray, aliceKey: ByteArray): List<ResultLine> {
-        val encrypted = cryptoVaultAES.encrypt(bobKey, plainText.toByteArray())
-        val decrypted = cryptoVaultAES.decrypt(aliceKey, encrypted.encryptedBytes, encrypted.ivBytes)
+        val encrypted = cryptoVaultAES.encrypt(bobKey, plainText.toByteArray(), sessionInfo)
+        val decrypted = cryptoVaultAES.decrypt(aliceKey, encrypted, sessionInfo)
         return listOf(
             ResultLine("plain text", plainText),
             ResultLine("bob derived key", bobKey.base64()),
             ResultLine("alice derived key", aliceKey.base64()),
             ResultLine("derived keys match", bobKey.contentEquals(aliceKey).toString()),
-            ResultLine("bob encrypted text", encrypted.encryptedBytes.base64()),
+            ResultLine("bob encrypted payload", encrypted.base64()),
             ResultLine("alice decrypted text", String(decrypted)),
         )
     }
