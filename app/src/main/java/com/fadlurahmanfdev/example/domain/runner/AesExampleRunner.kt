@@ -5,6 +5,7 @@ import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAESAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
+import com.fadlurahmanfdev.example.domain.contract.ExampleContract
 
 class AesExampleRunner(
     private val cryptoVaultAES: CryptoVaultAES = CryptoVaultAES.create(),
@@ -14,7 +15,7 @@ class AesExampleRunner(
     private val plainText = "Passw0rd!"
 
     // Says what the message is for. Both sides must use the same bytes.
-    private val aad = "com.fadlurahmanfdev.example/v1/aes-demo".toByteArray()
+    private val aad = ExampleContract.aad("com.fadlurahmanfdev.example/v1/aes-demo", "note-1")
 
     fun runKeystore(): ExampleResult = scenario("AES-256-GCM via Android Keystore") {
         val alias = "example_aes_gcm"

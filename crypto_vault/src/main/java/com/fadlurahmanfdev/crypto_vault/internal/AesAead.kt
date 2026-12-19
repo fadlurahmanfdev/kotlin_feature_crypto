@@ -9,15 +9,14 @@ import javax.crypto.IllegalBlockSizeException
 import javax.crypto.SecretKey
 
 /**
- * The payload format shared by every public AES class:
- * `| version (1) | nonce (12) | cipher text (n) | tag (16) |`.
+ * The payload format shared by every public AES class: `| nonce (12) | cipher text (n) | tag (16) |`. It is
+ * what any AES-256-GCM library produces and reads with a 12-byte nonce and a 16-byte tag. A version or a key
+ * ID is the caller's contract and is not added here.
  *
  * Any failure to open a payload ends in the same exception, so a caller cannot tell which check failed.
  */
 internal object AesAead {
-    const val VERSION: Byte = 1
-    const val VERSION_BYTES = 1
-    const val OVERHEAD_BYTES = VERSION_BYTES + AesCipher.IV_BYTES + AesCipher.TAG_BYTES
+    const val OVERHEAD_BYTES = AesCipher.IV_BYTES + AesCipher.TAG_BYTES
 
     /** GCM allows far more, but one message this big is a sign that the data should be split into chunks. */
     const val MAX_PLAIN_TEXT_BYTES = 16 * 1024 * 1024
@@ -28,9 +27,8 @@ internal object AesAead {
     fun seal(
         key: SecretKey,
         plainTextBytes: ByteArray,
-        aadBytes: ByteArray,
+        aadBytes: ByteArray = ByteArray(0),
     ): ByteArray {
-        requireAad(aadBytes)
         if (plainTextBytes.size > MAX_PLAIN_TEXT_BYTES) {
             throw CryptoVaultException(
                 CryptoVaultErrorCode.INVALID_ARGUMENT,
@@ -45,15 +43,14 @@ internal object AesAead {
                 "The cipher made a ${encrypted.ivBytes.size}-byte nonce, but 12 bytes are required",
             )
         }
-        return ByteBuffer.allocate(VERSION_BYTES + encrypted.ivBytes.size + encrypted.encryptedBytes.size)
-            .put(VERSION)
+        return ByteBuffer.allocate(encrypted.ivBytes.size + encrypted.encryptedBytes.size)
             .put(encrypted.ivBytes)
             .put(encrypted.encryptedBytes)
             .array()
     }
 
     /**
-     * A wrong key, a wrong [aadBytes], a changed byte, a short payload and an unknown version all give the
+     * A wrong key, a wrong [aadBytes], a changed byte and a payload that is too short or too long all give the
      * same [CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED]. Keystore problems, such as a missing key or a
      * user who is not authenticated, are not hidden: they do not depend on the payload.
      *
@@ -63,12 +60,11 @@ internal object AesAead {
     fun open(
         key: SecretKey,
         payloadBytes: ByteArray,
-        aadBytes: ByteArray,
+        aadBytes: ByteArray = ByteArray(0),
     ): ByteArray {
-        requireAad(aadBytes)
         if (!isWellFormed(payloadBytes)) throw openFailed()
-        val ivBytes = payloadBytes.copyOfRange(VERSION_BYTES, VERSION_BYTES + AesCipher.IV_BYTES)
-        val encryptedBytes = payloadBytes.copyOfRange(VERSION_BYTES + AesCipher.IV_BYTES, payloadBytes.size)
+        val ivBytes = payloadBytes.copyOfRange(0, AesCipher.IV_BYTES)
+        val encryptedBytes = payloadBytes.copyOfRange(AesCipher.IV_BYTES, payloadBytes.size)
         try {
             return AesCipher.decrypt(key, encryptedBytes, ivBytes, aadBytes)
         } catch (e: GeneralSecurityException) {
@@ -77,13 +73,7 @@ internal object AesAead {
     }
 
     private fun isWellFormed(payloadBytes: ByteArray): Boolean =
-        payloadBytes.size in OVERHEAD_BYTES..(OVERHEAD_BYTES + MAX_PLAIN_TEXT_BYTES) && payloadBytes[0] == VERSION
-
-    private fun requireAad(aadBytes: ByteArray) {
-        if (aadBytes.isEmpty()) {
-            throw CryptoVaultException(CryptoVaultErrorCode.INVALID_ARGUMENT, "aadBytes must not be empty")
-        }
-    }
+        payloadBytes.size in OVERHEAD_BYTES..(OVERHEAD_BYTES + MAX_PLAIN_TEXT_BYTES)
 
     /** Keystore often wraps the real reason inside a generic JCA exception. */
     private fun isAuthenticationFailure(error: Throwable): Boolean =

@@ -5,7 +5,6 @@ import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDHAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import com.fadlurahmanfdev.crypto_vault.model.ECDHRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -28,8 +27,8 @@ class KeystoreApiLevelTest {
         assertNotSupported { ed25519.generateKey("alias") }
         assertNotSupported { ed25519.getPublicKey("alias") }
         assertNotSupported { ed25519.getKeyInfo("alias") }
-        assertNotSupported { ed25519.sign("alias", byteArrayOf(1), byteArrayOf(2)) }
-        assertNotSupported { ed25519.verify("alias", byteArrayOf(1), byteArrayOf(2), ByteArray(64)) }
+        assertNotSupported { ed25519.sign("alias", byteArrayOf(2)) }
+        assertNotSupported { ed25519.verify("alias", byteArrayOf(2), ByteArray(64)) }
     }
 
     @Test
@@ -40,7 +39,7 @@ class KeystoreApiLevelTest {
         assertNotSupported { ecdh.getPublicKey("alias") }
         assertNotSupported { ecdh.getKeyInfo("alias") }
         assertNotSupported {
-            ecdh.deriveAESKey("alias", ByteArray(91), ECDHRole.INITIATOR, byteArrayOf(1))
+            ecdh.deriveAESKey("alias", ByteArray(91), byteArrayOf(1))
         }
     }
 }

@@ -12,7 +12,7 @@ import javax.crypto.KeyGenerator
 
 /**
  * AES-256-GCM with keys that never leave Android Keystore. The payload is the same as in [CryptoVaultAES]:
- * `| version (1) | nonce (12) | cipher text | tag (16) |`.
+ * `| nonce (12) | cipher text | tag (16) |`.
  *
  * Rules to follow:
  * - Use one alias for one purpose only.
@@ -69,14 +69,15 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKe
      * Encrypts [plainTextBytes] with the key under [keyStoreAlias] and returns the payload.
      *
      * @param plainTextBytes at most 16 MiB. Otherwise `INVALID_ARGUMENT`.
-     * @param aadBytes required and not empty. Context that your app chooses to say what the message is for,
-     *   such as `"com.example.notes/v1/note/42"`. It is not secret and it is not stored in the payload, but
-     *   [decrypt] needs the same bytes. A payload made for one `aadBytes` cannot be opened with another.
+     * @param aadBytes optional, empty by default. Context that your app chooses to say what the message is
+     *   for, such as `"com.example.notes/v1/note/42"`. It is authenticated, not encrypted, and it is not
+     *   stored in the payload, but [decrypt] needs the same bytes. A payload made for one `aadBytes` cannot be
+     *   opened with another. Using a different one for every flow is the safe use, and it is your contract.
      */
     fun encrypt(
         keyStoreAlias: String,
         plainTextBytes: ByteArray,
-        aadBytes: ByteArray,
+        aadBytes: ByteArray = ByteArray(0),
     ): ByteArray =
         vaultCall("encrypt with the Keystore AES key") {
             AesAead.seal(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), plainTextBytes, aadBytes)
@@ -85,14 +86,14 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKe
     /**
      * Opens a payload from [encrypt] and returns the plain text.
      *
-     * Throws `INTEGRITY_CHECK_FAILED`, always with the same message, when the payload is too short, has an
-     * unknown version, was changed, or when the key or [aadBytes] differ from the ones used to encrypt.
+     * Throws `INTEGRITY_CHECK_FAILED`, always with the same message, when the payload is too short or too
+     * long, was changed, or when the key or [aadBytes] differ from the ones used to encrypt.
      * Problems with the key itself, such as `KEY_NOT_FOUND` or `USER_NOT_AUTHENTICATED`, keep their own code.
      */
     fun decrypt(
         keyStoreAlias: String,
         payloadBytes: ByteArray,
-        aadBytes: ByteArray,
+        aadBytes: ByteArray = ByteArray(0),
     ): ByteArray =
         vaultCall("decrypt with the Keystore AES key") {
             AesAead.open(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), payloadBytes, aadBytes)

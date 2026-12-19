@@ -10,9 +10,9 @@ import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 
 /**
  * ECDSA signatures on NIST P-256 with SHA-256, with private keys that never leave Android Keystore. Works on
- * every supported Android version. The formats, the signed message and the rules are the same as in
- * [CryptoVaultECDSA]: read them there. A signature from this class can be checked by [CryptoVaultECDSA] and
- * by any other P-256 verifier that builds the same message.
+ * every supported Android version. The formats and the rules are the same as in [CryptoVaultECDSA]: read
+ * them there. A signature from this class can be checked by [CryptoVaultECDSA] and by any other P-256
+ * verifier.
  *
  * A key made here can only sign. Do not use the same alias for key agreement: use
  * `CryptoVaultECDHAndroidKeyStore` with another alias. Keystore keys do not survive an app reinstall or a
@@ -53,27 +53,24 @@ class CryptoVaultECDSAAndroidKeyStore private constructor() : CryptoVaultAndroid
         vaultCall("read the key info") { EcKeyStore.info(keyStoreAlias, PURPOSE) }
 
     /**
-     * Signs [data] with the key under [keyStoreAlias] and returns 64 bytes. [contextBytes] and [data] are
-     * used as in [CryptoVaultECDSA.sign].
+     * Signs [data] with the key under [keyStoreAlias] and returns 64 bytes, as in [CryptoVaultECDSA.sign].
      */
     fun sign(
         keyStoreAlias: String,
-        contextBytes: ByteArray,
         data: ByteArray,
     ): ByteArray =
         vaultCall("sign with the Keystore ECDSA key") {
-            EcdsaOps.sign(EcKeyStore.keyPair(keyStoreAlias, PURPOSE).private, contextBytes, data)
+            EcdsaOps.sign(EcKeyStore.keyPair(keyStoreAlias, PURPOSE).private, data)
         }
 
     /** Checks a signature with the public key under [keyStoreAlias], as in [CryptoVaultECDSA.verify]. */
     fun verify(
         keyStoreAlias: String,
-        contextBytes: ByteArray,
         data: ByteArray,
         signatureBytes: ByteArray,
     ): Boolean =
         vaultCall("verify with the Keystore ECDSA key") {
             EcKeyStore.keyPair(keyStoreAlias, PURPOSE)
-            EcdsaOps.verify(EcKeyStore.publicKey(keyStoreAlias).encoded, contextBytes, data, signatureBytes)
+            EcdsaOps.verify(EcKeyStore.publicKey(keyStoreAlias).encoded, data, signatureBytes)
         }
 }

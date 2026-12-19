@@ -11,10 +11,9 @@ import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyOptions
 
 /**
  * Ed25519 signatures with private keys that never leave Android Keystore. Needs Android 13 (API 33): below
- * that every key operation throws `ALGORITHM_NOT_SUPPORTED`. StrongBox does not support Ed25519. The formats,
- * the signed message and the rules are the same as in [CryptoVaultED25519]: read them there. A signature
- * from this class can be checked by [CryptoVaultED25519] and by any other Ed25519 verifier that builds the
- * same message.
+ * that every key operation throws `ALGORITHM_NOT_SUPPORTED`. StrongBox does not support Ed25519. The formats
+ * and the rules are the same as in [CryptoVaultED25519]: read them there. A signature from this class can be
+ * checked by [CryptoVaultED25519] and by any other Ed25519 verifier.
  *
  * Many devices keep Ed25519 keys in software, not in secure hardware. Call [getKeyInfo] to see where a key
  * lives. Keystore keys do not survive an app reinstall or a device restore, and a key can be invalidated (for
@@ -53,30 +52,26 @@ class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultAndro
         vaultCall("read the key info") { Ed25519KeyStore.info(keyStoreAlias) }
 
     /**
-     * Signs [data] with the key under [keyStoreAlias] and returns 64 bytes. [contextBytes] and [data] are
-     * used as in [CryptoVaultED25519.sign].
+     * Signs [data] with the key under [keyStoreAlias] and returns 64 bytes, as in
+     * [CryptoVaultED25519.sign].
      *
-     * Keystore signs at most 16 KiB in one call, and that counts the whole message: the label, the context,
-     * the data and the four length fields. A bigger message throws `INVALID_ARGUMENT`. Sign a hash of big
-     * data.
+     * Keystore signs at most 16 KiB in one call. A bigger [data] throws `INVALID_ARGUMENT`. Sign a hash of
+     * big data.
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun sign(
         keyStoreAlias: String,
-        contextBytes: ByteArray,
         data: ByteArray,
-    ): ByteArray =
-        vaultCall("sign with the Keystore Ed25519 key") { Ed25519KeyStore.sign(keyStoreAlias, contextBytes, data) }
+    ): ByteArray = vaultCall("sign with the Keystore Ed25519 key") { Ed25519KeyStore.sign(keyStoreAlias, data) }
 
     /** Checks a signature with the public key under [keyStoreAlias], as in [CryptoVaultED25519.verify]. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun verify(
         keyStoreAlias: String,
-        contextBytes: ByteArray,
         data: ByteArray,
         signatureBytes: ByteArray,
     ): Boolean =
         vaultCall("verify with the Keystore Ed25519 key") {
-            Ed25519Ops.verify(Ed25519KeyStore.publicKey(keyStoreAlias), contextBytes, data, signatureBytes)
+            Ed25519Ops.verify(Ed25519KeyStore.publicKey(keyStoreAlias), data, signatureBytes)
         }
 }
