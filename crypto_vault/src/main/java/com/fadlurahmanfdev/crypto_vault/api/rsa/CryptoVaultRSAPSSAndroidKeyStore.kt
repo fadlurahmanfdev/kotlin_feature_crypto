@@ -11,9 +11,8 @@ import java.security.interfaces.RSAPublicKey
 
 /**
  * RSA-PSS signatures with a private key that never leaves Android Keystore. Works on every supported Android
- * version. The scheme, the signed message and the rules are the same as in [CryptoVaultRSAPSS]: read them
- * there. A signature from this class can be checked by [CryptoVaultRSAPSS] and by any other verifier that
- * builds the same message.
+ * version. The scheme and the rules are the same as in [CryptoVaultRSAPSS]: read them there. A
+ * signature from this class can be checked by [CryptoVaultRSAPSS] and by any other RSA-PSS verifier.
  *
  * A key made here can only sign with PSS. Do not use the same alias to decrypt: use
  * [CryptoVaultRSAOAEPAndroidKeyStore] with another alias. Keystore keys do not survive an app reinstall or a
@@ -55,27 +54,24 @@ class CryptoVaultRSAPSSAndroidKeyStore private constructor() : CryptoVaultAndroi
         vaultCall("read the key info") { RsaKeyStore.info(keyStoreAlias, PURPOSE) }
 
     /**
-     * Signs [data] with the key under [keyStoreAlias]. [contextBytes] and [data] are used as in
-     * [CryptoVaultRSAPSS.sign].
+     * Signs [data] with the key under [keyStoreAlias], as in [CryptoVaultRSAPSS.sign].
      */
     fun sign(
         keyStoreAlias: String,
-        contextBytes: ByteArray,
         data: ByteArray,
     ): ByteArray =
         vaultCall("sign with the Keystore RSA key") {
-            RsaPssOps.sign(RsaKeyStore.keyPair(keyStoreAlias, PURPOSE).private, contextBytes, data)
+            RsaPssOps.sign(RsaKeyStore.keyPair(keyStoreAlias, PURPOSE).private, data)
         }
 
     /** Checks a signature with the public key under [keyStoreAlias], as in [CryptoVaultRSAPSS.verify]. */
     fun verify(
         keyStoreAlias: String,
-        contextBytes: ByteArray,
         data: ByteArray,
         signatureBytes: ByteArray,
     ): Boolean =
         vaultCall("verify with the Keystore RSA key") {
             val publicKey = RsaKeyStore.keyPair(keyStoreAlias, PURPOSE).public as RSAPublicKey
-            RsaPssOps.verify(publicKey, contextBytes, data, signatureBytes)
+            RsaPssOps.verify(publicKey, data, signatureBytes)
         }
 }

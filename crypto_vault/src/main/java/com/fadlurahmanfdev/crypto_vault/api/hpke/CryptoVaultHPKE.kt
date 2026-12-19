@@ -66,9 +66,10 @@ class CryptoVaultHPKE private constructor() {
      *   this exchange. Its size must match [suite], and for X25519 it must not be a point of small order.
      *   Otherwise `INVALID_KEY`.
      * @param plainTextBytes at most 16 MiB. Otherwise `INVALID_ARGUMENT`.
-     * @param infoBytes required and not empty. Context that your app chooses to say what the message is
-     *   for, such as `"com.example.chat/v1/message/challenge-8f3a"`. It is not secret and it is not stored in
-     *   the payload, but [decrypt] needs the same bytes. Otherwise `INVALID_ARGUMENT`.
+     * @param infoBytes the HPKE `info`: context that your app chooses to say what the message is for, such as
+     *   `"com.example.chat/v1/message/challenge-8f3a"`. It is authenticated, not encrypted, and it is not
+     *   stored in the payload, but [decrypt] needs the same bytes. It may be empty, but a different value for
+     *   every flow is the safe use, and it is your contract.
      * @param suite the key encapsulation. The recipient must use the same one.
      */
     fun encrypt(
@@ -89,7 +90,7 @@ class CryptoVaultHPKE private constructor() {
      * the plain text.
      *
      * Throws `INVALID_KEY` when a key in [recipientKeyPair] has the wrong size or the two keys do not belong
-     * together, and `INVALID_ARGUMENT` when [infoBytes] is empty.
+     * together.
      *
      * @param infoBytes the same bytes that the sender passed to [encrypt].
      * @param suite the key encapsulation. The sender must use the same one.

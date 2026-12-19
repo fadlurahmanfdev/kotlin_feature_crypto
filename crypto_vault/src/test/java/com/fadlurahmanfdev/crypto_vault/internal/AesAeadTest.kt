@@ -25,16 +25,15 @@ class AesAeadTest {
         }
 
     @Test
-    fun payload_is_version_nonce_cipher_text_and_tag() {
+    fun payload_is_nonce_cipher_text_and_tag() {
         val payload = AesAead.seal(key, data, aad)
-        assertEquals(1 + 12 + data.size + 16, payload.size)
-        assertEquals(1, payload[0].toInt())
+        assertEquals(12 + data.size + 16, payload.size)
         assertArrayEquals(data, AesAead.open(key, payload, aad))
     }
 
     @Test
     fun every_message_gets_a_new_nonce() {
-        val nonces = (1..1000).map { AesAead.seal(key, data, aad).copyOfRange(1, 13).toList() }.toSet()
+        val nonces = (1..1000).map { AesAead.seal(key, data, aad).copyOfRange(0, 12).toList() }.toSet()
         assertEquals(1000, nonces.size)
     }
 
@@ -44,7 +43,7 @@ class AesAeadTest {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
         cipher.updateAAD(aad)
-        val payload = byteArrayOf(1) + iv + cipher.doFinal(data)
+        val payload = iv + cipher.doFinal(data)
 
         assertArrayEquals(data, AesAead.open(key, payload, aad))
     }
@@ -53,10 +52,10 @@ class AesAeadTest {
     fun a_payload_can_be_opened_by_plain_jca() {
         val payload = AesAead.seal(key, data, aad)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, payload.copyOfRange(1, 13)))
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, payload.copyOfRange(0, 12)))
         cipher.updateAAD(aad)
 
-        assertArrayEquals(data, cipher.doFinal(payload.copyOfRange(13, payload.size)))
+        assertArrayEquals(data, cipher.doFinal(payload.copyOfRange(12, payload.size)))
     }
 
     @Test
@@ -67,11 +66,9 @@ class AesAeadTest {
                 "wrong key" to { AesAead.open(otherKey, payload, aad) },
                 "wrong aad" to { AesAead.open(key, payload, "other".toByteArray()) },
                 "empty payload" to { AesAead.open(key, ByteArray(0), aad) },
-                "shorter than nonce and tag" to { AesAead.open(key, payload.copyOf(28), aad) },
+                "shorter than nonce and tag" to { AesAead.open(key, payload.copyOf(27), aad) },
                 "tag cut by one byte" to { AesAead.open(key, payload.copyOf(payload.size - 1), aad) },
                 "byte added" to { AesAead.open(key, payload + 0, aad) },
-                "unknown version 2" to { AesAead.open(key, payload.copyOf().also { it[0] = 2 }, aad) },
-                "unknown version 0" to { AesAead.open(key, payload.copyOf().also { it[0] = 0 }, aad) },
             )
         for (index in payload.indices) {
             cases["changed byte $index"] = {
@@ -88,10 +85,14 @@ class AesAeadTest {
     }
 
     @Test
-    fun aad_is_required() {
-        val payload = AesAead.seal(key, data, aad)
-        assertEquals(CryptoVaultErrorCode.INVALID_ARGUMENT, failureOf { AesAead.seal(key, data, ByteArray(0)) }.code)
-        assertEquals(CryptoVaultErrorCode.INVALID_ARGUMENT, failureOf { AesAead.open(key, payload, ByteArray(0)) }.code)
+    fun aad_is_optional_and_must_match() {
+        val payload = AesAead.seal(key, data)
+        assertArrayEquals(data, AesAead.open(key, payload))
+        assertEquals(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED, failureOf { AesAead.open(key, payload, aad) }.code)
+        assertEquals(
+            CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED,
+            failureOf { AesAead.open(key, AesAead.seal(key, data, aad)) }.code,
+        )
     }
 
     @Test
@@ -105,7 +106,7 @@ class AesAeadTest {
         assertEquals(CryptoVaultErrorCode.INVALID_ARGUMENT, failureOf { AesAead.seal(key, tooBig, aad) }.code)
         assertEquals(
             CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED,
-            failureOf { AesAead.open(key, ByteArray(payload.size + 1).also { it[0] = 1 }, aad) }.code,
+            failureOf { AesAead.open(key, ByteArray(payload.size + 1), aad) }.code,
         )
     }
 }

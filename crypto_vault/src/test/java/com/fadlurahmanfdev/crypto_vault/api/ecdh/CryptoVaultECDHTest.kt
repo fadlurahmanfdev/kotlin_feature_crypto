@@ -6,7 +6,6 @@ import com.fadlurahmanfdev.crypto_vault.EcTestVectors.toHex
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.withByteFlipped
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
-import com.fadlurahmanfdev.crypto_vault.model.ECDHRole
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,19 +16,19 @@ import javax.crypto.KeyAgreement
 
 class CryptoVaultECDHTest {
     private val ecdh = CryptoVaultECDH.create()
-    private val context = "crypto_vault/test/v1/initiator-to-responder".toByteArray()
+    private val info = "crypto_vault/test/v1/initiator-to-responder".toByteArray()
     private val initiator = EcTestVectors.rfc5903Initiator
     private val responder = EcTestVectors.rfc5903Responder
 
     private fun initiatorKey(
-        context: ByteArray = this.context,
+        info: ByteArray = this.info,
         salt: ByteArray = ByteArray(0),
-    ) = ecdh.deriveAESKey(initiator, responder.publicKeyBytes, ECDHRole.INITIATOR, context, salt)
+    ) = ecdh.deriveAESKey(initiator, responder.publicKeyBytes, info, salt)
 
     private fun responderKey(
-        context: ByteArray = this.context,
+        info: ByteArray = this.info,
         salt: ByteArray = ByteArray(0),
-    ) = ecdh.deriveAESKey(responder, initiator.publicKeyBytes, ECDHRole.RESPONDER, context, salt)
+    ) = ecdh.deriveAESKey(responder, initiator.publicKeyBytes, info, salt)
 
     @Test
     fun the_platform_agrees_with_the_published_shared_secret() {
@@ -46,7 +45,7 @@ class CryptoVaultECDHTest {
 
     @Test
     fun both_sides_derive_the_documented_key() {
-        // Made outside the library: HKDF-SHA256 over the RFC 5903 secret with the documented info.
+        // Made outside the library: HKDF-SHA256 over the RFC 5903 secret with exactly these info and salt bytes.
         assertEquals(KEY_WITHOUT_SALT, initiatorKey().toHex())
         assertEquals(KEY_WITHOUT_SALT, responderKey().toHex())
         assertEquals(KEY_WITH_SALT, initiatorKey(salt = SALT).toHex())
@@ -54,28 +53,27 @@ class CryptoVaultECDHTest {
     }
 
     @Test
+    fun the_info_is_used_as_it_is_and_may_be_empty() {
+        assertEquals(KEY_WITH_EMPTY_INFO, initiatorKey(info = ByteArray(0)).toHex())
+        assertEquals(KEY_WITH_OTHER_INFO, initiatorKey(info = "other".toByteArray()).toHex())
+    }
+
+    @Test
     fun new_key_pairs_agree_and_give_32_bytes() {
         val alice = ecdh.generateKey()
         val bob = ecdh.generateKey()
-        val aliceKey = ecdh.deriveAESKey(alice, bob.publicKeyBytes, ECDHRole.INITIATOR, context)
-        val bobKey = ecdh.deriveAESKey(bob, alice.publicKeyBytes, ECDHRole.RESPONDER, context)
+        val aliceKey = ecdh.deriveAESKey(alice, bob.publicKeyBytes, info)
+        val bobKey = ecdh.deriveAESKey(bob, alice.publicKeyBytes, info)
         assertEquals(32, aliceKey.size)
         assertArrayEquals(aliceKey, bobKey)
     }
 
     @Test
-    fun the_role_the_context_and_the_salt_change_the_key() {
+    fun the_info_and_the_salt_change_the_key() {
         val key = initiatorKey()
-        val sameRoleBoth = ecdh.deriveAESKey(responder, initiator.publicKeyBytes, ECDHRole.INITIATOR, context)
-        assertFalse(key.contentEquals(sameRoleBoth))
-        assertFalse(key.contentEquals(initiatorKey(context = "other".toByteArray())))
+        assertFalse(key.contentEquals(initiatorKey(info = "other".toByteArray())))
         assertFalse(key.contentEquals(initiatorKey(salt = SALT)))
-        assertFalse(initiatorKey().contentEquals(responderKey(context = "other".toByteArray())))
-    }
-
-    @Test
-    fun rejects_an_empty_context() {
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { initiatorKey(context = ByteArray(0)) }
+        assertFalse(key.contentEquals(responderKey(info = "other".toByteArray())))
     }
 
     @Test
@@ -90,33 +88,27 @@ class CryptoVaultECDHTest {
             EcTestVectors.publicKey(p, "00".repeat(32)),
             EcTestVectors.publicKey("00".repeat(32), "00".repeat(32)),
         ).forEach {
-            assertCode(CryptoVaultErrorCode.INVALID_KEY) {
-                ecdh.deriveAESKey(initiator, it, ECDHRole.INITIATOR, context)
-            }
+            assertCode(CryptoVaultErrorCode.INVALID_KEY) { ecdh.deriveAESKey(initiator, it, info) }
         }
     }
 
     @Test
     fun rejects_a_key_pair_that_does_not_match() {
         val mixed = CryptoVaultKeyPair(initiator.privateKeyBytes, responder.publicKeyBytes)
-        assertCode(CryptoVaultErrorCode.INVALID_KEY) {
-            ecdh.deriveAESKey(mixed, responder.publicKeyBytes, ECDHRole.INITIATOR, context)
-        }
+        assertCode(CryptoVaultErrorCode.INVALID_KEY) { ecdh.deriveAESKey(mixed, responder.publicKeyBytes, info) }
         val p384 = EcTestVectors.p384()
         assertCode(CryptoVaultErrorCode.INVALID_KEY) {
             ecdh.deriveAESKey(
                 CryptoVaultKeyPair(p384.private.encoded, p384.public.encoded),
                 responder.publicKeyBytes,
-                ECDHRole.INITIATOR,
-                context,
+                info,
             )
         }
         assertCode(CryptoVaultErrorCode.INVALID_KEY) {
             ecdh.deriveAESKey(
                 CryptoVaultKeyPair(ByteArray(5), initiator.publicKeyBytes),
                 responder.publicKeyBytes,
-                ECDHRole.INITIATOR,
-                context,
+                info,
             )
         }
     }
@@ -124,8 +116,10 @@ class CryptoVaultECDHTest {
     private companion object {
         val SALT = "crypto_vault/test/salt".toByteArray()
 
-        /** HKDF-SHA256, made with Python, over the RFC 5903 secret and the documented info. */
-        const val KEY_WITHOUT_SALT = "8596bab74a69ebf0ab5d6cd3d6cfa5e54517432367cd8e7702f1aa6b64765e95"
-        const val KEY_WITH_SALT = "8feafe9f64d7e2786d974d54cda43f13d191d4dee598b69849c67f51d183ee63"
+        /** HKDF-SHA256, made with Python, over the RFC 5903 secret with the info and salt bytes used above. */
+        const val KEY_WITHOUT_SALT = "f8265c29353ef58ca37687910690cb8f091d9ebd9903494ad7775138662bf166"
+        const val KEY_WITH_SALT = "8dfec8762040bd4748664105a13c51b9a44d094f19199141126b05b6754a4084"
+        const val KEY_WITH_EMPTY_INFO = "3bf511eebadf44c1f7b0282a1262fe4ddd9da23bb1555cfda591ac46b088c441"
+        const val KEY_WITH_OTHER_INFO = "e3b34f56520626579f434b3d8f58f17737df658695a713411561a4e7a347c68a"
     }
 }

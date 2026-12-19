@@ -7,11 +7,11 @@ import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
 import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDH
 import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDHAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.model.ECDHRole
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
+import com.fadlurahmanfdev.example.domain.contract.ExampleContract
 
 class EcdhExampleRunner(
     private val cryptoVaultECDH: CryptoVaultECDH = CryptoVaultECDH.create(),
@@ -21,16 +21,30 @@ class EcdhExampleRunner(
     private val keyManager: CryptoVaultKeyManager = CryptoVaultKeyManager.create(),
 ) {
     private val plainText = "Passw0rd!"
-    private val keyContext = "com.fadlurahmanfdev.example/ecdh/v1/initiator-to-responder".toByteArray()
-    private val messageContext = "com.fadlurahmanfdev.example/ecdh/v1/message".toByteArray()
+    private val messageAad = ExampleContract.aad("com.fadlurahmanfdev.example/ecdh/v1/message", "message-1")
+
+    /**
+     * The HKDF info is this app's own contract: a label, both public keys with the initiator first, and the
+     * purpose of the key. Both sides build the same bytes, so both derive the same key.
+     */
+    private fun info(
+        initiatorPublicKey: ByteArray,
+        responderPublicKey: ByteArray,
+    ) = ExampleContract.kdfInfo(
+        label = "com.fadlurahmanfdev.example/ecdh/v1",
+        initiatorPublicKey = initiatorPublicKey,
+        responderPublicKey = responderPublicKey,
+        purpose = "initiator-to-responder",
+    )
 
     /** Alice starts the exchange, Bob answers. Both derive the same key. */
     fun runKeyExchange(): ExampleResult = scenario("ECDH key exchange (Alice and Bob, HKDF and AES-GCM)") {
         val alice = cryptoVaultECDH.generateKey()
         val bob = cryptoVaultECDH.generateKey()
+        val info = info(alice.publicKeyBytes, bob.publicKeyBytes)
         exchangeResult(
-            aliceKey = cryptoVaultECDH.deriveAESKey(alice, bob.publicKeyBytes, ECDHRole.INITIATOR, keyContext),
-            bobKey = cryptoVaultECDH.deriveAESKey(bob, alice.publicKeyBytes, ECDHRole.RESPONDER, keyContext),
+            aliceKey = cryptoVaultECDH.deriveAESKey(alice, bob.publicKeyBytes, info),
+            bobKey = cryptoVaultECDH.deriveAESKey(bob, alice.publicKeyBytes, info),
         )
     }
 
@@ -43,9 +57,9 @@ class EcdhExampleRunner(
             val devicePublicKey = cryptoVaultECDHAndroidKeyStore.generateKey(alias, ECKeyOptions(protection = protection))
             // The peer is the sender. It makes a new key pair for this exchange and drops it afterwards.
             val peer = cryptoVaultECDH.generateKey()
-            val peerKey = cryptoVaultECDH.deriveAESKey(peer, devicePublicKey, ECDHRole.INITIATOR, keyContext)
-            val deviceKey =
-                cryptoVaultECDHAndroidKeyStore.deriveAESKey(alias, peer.publicKeyBytes, ECDHRole.RESPONDER, keyContext)
+            val info = info(peer.publicKeyBytes, devicePublicKey)
+            val peerKey = cryptoVaultECDH.deriveAESKey(peer, devicePublicKey, info)
+            val deviceKey = cryptoVaultECDHAndroidKeyStore.deriveAESKey(alias, peer.publicKeyBytes, info)
             listOf(
                 ResultLine("protection level", cryptoVaultECDHAndroidKeyStore.getKeyInfo(alias).protectionLevel.name),
             ) + exchangeResult(aliceKey = peerKey, bobKey = deviceKey)
@@ -55,8 +69,8 @@ class EcdhExampleRunner(
         aliceKey: ByteArray,
         bobKey: ByteArray,
     ): List<ResultLine> {
-        val encrypted = cryptoVaultAES.encrypt(aliceKey, plainText.toByteArray(), messageContext)
-        val decrypted = cryptoVaultAES.decrypt(bobKey, encrypted, messageContext)
+        val encrypted = cryptoVaultAES.encrypt(aliceKey, plainText.toByteArray(), messageAad)
+        val decrypted = cryptoVaultAES.decrypt(bobKey, encrypted, messageAad)
         return listOf(
             ResultLine("plain text", plainText),
             ResultLine("initiator derived key", aliceKey.base64()),

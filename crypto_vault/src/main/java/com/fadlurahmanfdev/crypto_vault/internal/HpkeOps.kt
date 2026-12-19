@@ -99,7 +99,6 @@ internal object HpkeOps {
         infoBytes: ByteArray,
         suite: HPKESuite,
     ): ByteArray {
-        requireInfo(infoBytes)
         if (plainTextBytes.size > MAX_PLAIN_TEXT_BYTES) {
             throw CryptoVaultException(
                 CryptoVaultErrorCode.INVALID_ARGUMENT,
@@ -120,7 +119,6 @@ internal object HpkeOps {
         infoBytes: ByteArray,
         suite: HPKESuite,
     ): ByteArray {
-        requireInfo(infoBytes)
         prepare(suite)
         Keys.requireSize(recipientKeyPair.privateKeyBytes, privateKeySize(suite), "HPKE private key")
         Keys.requireSize(recipientKeyPair.publicKeyBytes, publicKeySize(suite), "HPKE public key")
@@ -205,12 +203,6 @@ internal object HpkeOps {
                 CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
                 "HPKE with $suite is not supported on this device",
             )
-        }
-    }
-
-    private fun requireInfo(infoBytes: ByteArray) {
-        if (infoBytes.isEmpty()) {
-            throw CryptoVaultException(CryptoVaultErrorCode.INVALID_ARGUMENT, "infoBytes must not be empty")
         }
     }
 

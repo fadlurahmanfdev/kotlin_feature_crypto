@@ -9,9 +9,7 @@ import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.internal.AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.EcKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.EcdhOps
-import com.fadlurahmanfdev.crypto_vault.internal.EcdhRequest
 import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
-import com.fadlurahmanfdev.crypto_vault.model.ECDHRole
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 import javax.crypto.KeyAgreement
@@ -20,6 +18,7 @@ import javax.crypto.KeyAgreement
  * ECDH key agreement on NIST P-256 with a private key that never leaves Android Keystore, then HKDF-SHA256.
  * Needs Android 12 (API 31). Older versions throw `ALGORITHM_NOT_SUPPORTED`; use [CryptoVaultECDH] there with
  * a short-lived key. The key derivation and the rules are the same as in [CryptoVaultECDH]: read them there.
+ * The `infoBytes` and `saltBytes` you pass are used as they are.
  *
  * Use this class when the device is the long-lived side of the exchange. A key made here can only agree on
  * secrets. Do not use the same alias for signing: use `CryptoVaultECDSAAndroidKeyStore` with another alias.
@@ -76,8 +75,7 @@ class CryptoVaultECDHAndroidKeyStore private constructor() : CryptoVaultAndroidK
     fun deriveAESKey(
         keyStoreAlias: String,
         peerPublicKeyBytes: ByteArray,
-        role: ECDHRole,
-        contextBytes: ByteArray,
+        infoBytes: ByteArray,
         saltBytes: ByteArray = ByteArray(0),
     ): ByteArray =
         vaultCall("derive a key with the Keystore ECDH key") {
@@ -86,8 +84,9 @@ class CryptoVaultECDHAndroidKeyStore private constructor() : CryptoVaultAndroidK
             EcdhOps.deriveKey(
                 KeyAgreement.getInstance("ECDH", AndroidKeyStore.PROVIDER),
                 pair.private,
-                EcKeyStore.publicKey(keyStoreAlias),
-                EcdhRequest(peerPublicKeyBytes, role, contextBytes, saltBytes),
+                peerPublicKeyBytes,
+                saltBytes,
+                infoBytes,
             )
         }
 

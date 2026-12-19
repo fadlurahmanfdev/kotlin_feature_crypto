@@ -4,7 +4,7 @@ import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Raw AES-256-GCM on top of the JCA. [AesAead] adds the payload layout; ECIES uses this directly. */
+/** Raw AES-256-GCM on top of the JCA. [AesAead] adds the payload layout. */
 internal object AesCipher {
     const val IV_BYTES = 12
     const val TAG_BYTES = 16

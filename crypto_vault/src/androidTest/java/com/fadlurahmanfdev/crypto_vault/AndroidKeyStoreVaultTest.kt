@@ -21,7 +21,6 @@ import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAPSSAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.AESKeyOptions
-import com.fadlurahmanfdev.crypto_vault.model.ECDHRole
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.HPKESuite
@@ -90,7 +89,7 @@ class AndroidKeyStoreVaultTest {
         assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { vault.decrypt(alias, payload.tampered(), aad) }
         assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { vault.decrypt(alias, payload, "other".toByteArray()) }
         assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { vault.decrypt(alias, ByteArray(3), aad) }
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { vault.encrypt(alias, data, ByteArray(0)) }
+        assertArrayEquals(data, vault.decrypt(alias, vault.encrypt(alias, data)))
         assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { vault.generateKey(alias) }
         assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { vault.encrypt("crypto_vault_missing", data, aad) }
         assertCode(CryptoVaultErrorCode.INVALID_KEY_ALIAS) { vault.generateKey(" ") }
@@ -101,7 +100,7 @@ class AndroidKeyStoreVaultTest {
             )
         }
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
-            CryptoVaultECDSAAndroidKeyStore.create().sign(alias, aad, data)
+            CryptoVaultECDSAAndroidKeyStore.create().sign(alias, data)
         }
     }
 
@@ -120,10 +119,11 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
-    fun rsa_oaep_decrypts_what_the_software_vault_encrypts() {
+    fun rsa_oaep_unwraps_what_the_software_vault_wraps() {
         val vault = CryptoVaultRSAOAEPAndroidKeyStore.create()
         val software = CryptoVaultRSAOAEP.create()
         val alias = alias("rsa_oaep")
+        val secret = ByteArray(32) { it.toByte() }
 
         val publicKey = vault.generateKey(alias)
         val info = vault.getKeyInfo(alias)
@@ -131,13 +131,10 @@ class AndroidKeyStoreVaultTest {
         assertArrayEquals(publicKey, vault.getPublicKey(alias))
         assertTrue(info.keySize == 3072 || info.keySize == 2048)
         assertNotEquals(KeyProtectionLevel.UNKNOWN, info.protectionLevel)
-        assertArrayEquals(data, vault.decrypt(alias, vault.encrypt(alias, data, aad), aad))
-        assertArrayEquals(data, vault.decrypt(alias, software.encrypt(publicKey, data, aad), aad))
+        assertArrayEquals(secret, vault.unwrapKey(alias, vault.wrapKey(alias, secret)))
+        assertArrayEquals(secret, vault.unwrapKey(alias, software.wrapKey(publicKey, secret)))
         assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) {
-            vault.decrypt(alias, software.encrypt(publicKey, data, aad), "other".toByteArray())
-        }
-        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) {
-            vault.decrypt(alias, software.encrypt(software.generateKey(2048).publicKeyBytes, data, aad), aad)
+            vault.unwrapKey(alias, software.wrapKey(software.generateKey(2048).publicKeyBytes, secret))
         }
     }
 
@@ -162,18 +159,16 @@ class AndroidKeyStoreVaultTest {
         val vault = CryptoVaultRSAPSSAndroidKeyStore.create()
         val software = CryptoVaultRSAPSS.create()
         val alias = alias("rsa_pss")
-        val context = "com.example/v1/login-42".toByteArray()
 
         val publicKey = vault.generateKey(alias)
-        val signature = vault.sign(alias, context, data)
+        val signature = vault.sign(alias, data)
 
         assertEquals(vault.getKeyInfo(alias).keySize / 8, signature.size)
-        assertTrue(vault.verify(alias, context, data, signature))
-        assertTrue(software.verify(publicKey, context, data, signature))
-        val otherSignature = software.sign(software.generateKey(2048).privateKeyBytes, context, data)
-        assertFalse(vault.verify(alias, context, data, otherSignature))
-        assertFalse(vault.verify(alias, context, data, signature.tampered()))
-        assertFalse(vault.verify(alias, "other".toByteArray(), data, signature))
+        assertTrue(vault.verify(alias, data, signature))
+        assertTrue(software.verify(publicKey, data, signature))
+        val otherSignature = software.sign(software.generateKey(2048).privateKeyBytes, data)
+        assertFalse(vault.verify(alias, data, otherSignature))
+        assertFalse(vault.verify(alias, data, signature.tampered()))
     }
 
     @Test
@@ -185,8 +180,8 @@ class AndroidKeyStoreVaultTest {
         oaep.generateKey(oaepAlias, RSAKeyOptions(keySize = 2048))
         pss.generateKey(pssAlias, RSAKeyOptions(keySize = 2048))
 
-        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { pss.sign(oaepAlias, "c".toByteArray(), data) }
-        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { oaep.decrypt(pssAlias, ByteArray(500), aad) }
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { pss.sign(oaepAlias, data) }
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { oaep.unwrapKey(pssAlias, ByteArray(256)) }
         assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { oaep.generateKey(oaepAlias) }
         assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { oaep.getKeyInfo(alias("rsa_missing")) }
     }
@@ -199,14 +194,12 @@ class AndroidKeyStoreVaultTest {
 
         assertEquals(91, publicKey.size)
         assertArrayEquals(publicKey, vault.getPublicKey(alias))
-        val signature = vault.sign(alias, aad, data)
+        val signature = vault.sign(alias, data)
         assertEquals(64, signature.size)
-        assertTrue(vault.verify(alias, aad, data, signature))
-        assertTrue(CryptoVaultECDSA.create().verify(publicKey, aad, data, signature))
-        assertFalse(vault.verify(alias, aad, "other".toByteArray(), signature))
-        assertFalse(vault.verify(alias, "other".toByteArray(), data, signature))
-        assertFalse(vault.verify(alias, aad, data, signature.tampered()))
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { vault.sign(alias, ByteArray(0), data) }
+        assertTrue(vault.verify(alias, data, signature))
+        assertTrue(CryptoVaultECDSA.create().verify(publicKey, data, signature))
+        assertFalse(vault.verify(alias, "other".toByteArray(), signature))
+        assertFalse(vault.verify(alias, data, signature.tampered()))
     }
 
     @Test
@@ -216,13 +209,13 @@ class AndroidKeyStoreVaultTest {
         vault.generateKey(alias)
 
         assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { vault.generateKey(alias) }
-        assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { vault.sign("crypto_vault_missing", aad, data) }
+        assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { vault.sign("crypto_vault_missing", data) }
         assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
             vault.generateKey(alias("ecdsa_empty_challenge"), ECKeyOptions(attestationChallenge = ByteArray(0)))
         }
         val aes = alias("ecdsa_aes")
         CryptoVaultAESAndroidKeyStore.create().generateKey(aes)
-        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.sign(aes, aad, data) }
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.sign(aes, data) }
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.getPublicKey(aes) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
@@ -252,25 +245,24 @@ class AndroidKeyStoreVaultTest {
         val peer = software.generateKey()
 
         assertArrayEquals(publicKey, vault.getPublicKey(alias))
-        val deviceKey = vault.deriveAESKey(alias, peer.publicKeyBytes, ECDHRole.RESPONDER, aad)
-        val peerKey =
-            software.deriveAESKey(peer, publicKey, ECDHRole.INITIATOR, aad)
+        val deviceKey = vault.deriveAESKey(alias, peer.publicKeyBytes, aad)
+        val peerKey = software.deriveAESKey(peer, publicKey, aad)
         assertEquals(32, deviceKey.size)
         assertArrayEquals(peerKey, deviceKey)
         assertNotEquals(KeyProtectionLevel.UNKNOWN, vault.getKeyInfo(alias).protectionLevel)
 
         assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { vault.generateKey(alias) }
         assertCode(CryptoVaultErrorCode.INVALID_KEY) {
-            vault.deriveAESKey(alias, ByteArray(91), ECDHRole.RESPONDER, aad)
+            vault.deriveAESKey(alias, ByteArray(91), aad)
         }
         // A key for agreement cannot sign, and a key for signing cannot agree.
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
-            CryptoVaultECDSAAndroidKeyStore.create().sign(alias, aad, data)
+            CryptoVaultECDSAAndroidKeyStore.create().sign(alias, data)
         }
         val signingAlias = alias("ecdh_signing")
         CryptoVaultECDSAAndroidKeyStore.create().generateKey(signingAlias)
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
-            vault.deriveAESKey(signingAlias, peer.publicKeyBytes, ECDHRole.RESPONDER, aad)
+            vault.deriveAESKey(signingAlias, peer.publicKeyBytes, aad)
         }
     }
 
@@ -283,14 +275,12 @@ class AndroidKeyStoreVaultTest {
 
         assertEquals(32, publicKey.size)
         assertArrayEquals(publicKey, vault.getPublicKey(alias))
-        val signature = vault.sign(alias, aad, data)
+        val signature = vault.sign(alias, data)
         assertEquals(64, signature.size)
-        assertTrue(vault.verify(alias, aad, data, signature))
-        assertTrue(CryptoVaultED25519.create().verify(publicKey, aad, data, signature))
-        assertFalse(vault.verify(alias, aad, "other".toByteArray(), signature))
-        assertFalse(vault.verify(alias, "other".toByteArray(), data, signature))
-        assertFalse(vault.verify(alias, aad, data, signature.tampered()))
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { vault.sign(alias, ByteArray(0), data) }
+        assertTrue(vault.verify(alias, data, signature))
+        assertTrue(CryptoVaultED25519.create().verify(publicKey, data, signature))
+        assertFalse(vault.verify(alias, "other".toByteArray(), signature))
+        assertFalse(vault.verify(alias, data, signature.tampered()))
     }
 
     @Test
@@ -301,7 +291,7 @@ class AndroidKeyStoreVaultTest {
         vault.generateKey(alias)
 
         assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { vault.generateKey(alias) }
-        assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { vault.sign("crypto_vault_missing", aad, data) }
+        assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { vault.sign("crypto_vault_missing", data) }
         assertCode(CryptoVaultErrorCode.STRONG_BOX_NOT_SUPPORTED) {
             vault.generateKey(alias("ed25519_strong_box"), Ed25519KeyOptions(KeyProtection(strongBoxBacked = true)))
         }
@@ -311,9 +301,9 @@ class AndroidKeyStoreVaultTest {
         // An ECDSA key and an ECDH key are not Ed25519 keys.
         val ecdsa = alias("ed25519_ecdsa")
         CryptoVaultECDSAAndroidKeyStore.create().generateKey(ecdsa)
-        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.sign(ecdsa, aad, data) }
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.sign(ecdsa, data) }
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
-            CryptoVaultECDSAAndroidKeyStore.create().sign(alias, aad, data)
+            CryptoVaultECDSAAndroidKeyStore.create().sign(alias, data)
         }
         val ecdh = alias("ed25519_ecdh")
         CryptoVaultECDHAndroidKeyStore.create().generateKey(ecdh)
@@ -322,15 +312,14 @@ class AndroidKeyStoreVaultTest {
 
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
-    fun ed25519_keystore_signs_a_message_of_at_most_16_kib() {
+    fun ed25519_keystore_signs_data_of_at_most_16_kib() {
         val vault = CryptoVaultED25519AndroidKeyStore.create()
         val alias = alias("ed25519_size")
         vault.generateKey(alias)
 
-        // The message is the label (23 bytes), the context and the data, with 4 bytes of length for each.
-        val room = 16 * 1024 - 12 - 23 - aad.size
-        assertTrue(vault.verify(alias, aad, ByteArray(room), vault.sign(alias, aad, ByteArray(room))))
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { vault.sign(alias, aad, ByteArray(room + 1)) }
+        val room = 16 * 1024
+        assertTrue(vault.verify(alias, ByteArray(room), vault.sign(alias, ByteArray(room))))
+        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { vault.sign(alias, ByteArray(room + 1)) }
     }
 
     @Test

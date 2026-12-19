@@ -12,7 +12,7 @@ import java.security.spec.ECGenParameterSpec
 
 /** Ed25519 signing keys in Android Keystore (API 33 and above). */
 internal object Ed25519KeyStore {
-    /** The most that Keystore signs in one call. It counts the whole message, with the label and lengths. */
+    /** The most that Keystore signs in one call. */
     const val MAX_MESSAGE_BYTES = 16 * 1024
 
     /** Creates a signing key and returns its 32-byte public key. Never replaces a key. */
@@ -71,18 +71,16 @@ internal object Ed25519KeyStore {
 
     fun sign(
         alias: String,
-        contextBytes: ByteArray,
         data: ByteArray,
     ): ByteArray {
-        val message = Ed25519Ops.message(contextBytes, data)
-        if (message.size > MAX_MESSAGE_BYTES) {
+        SignInput.requireSize(data)
+        if (data.size > MAX_MESSAGE_BYTES) {
             throw CryptoVaultException(
                 CryptoVaultErrorCode.INVALID_ARGUMENT,
-                "Android Keystore signs at most $MAX_MESSAGE_BYTES bytes of message, including " +
-                    "${message.size - data.size} bytes of label, context and lengths, but the message is " +
-                    "${message.size} bytes. Sign a hash of the data instead.",
+                "Android Keystore signs at most $MAX_MESSAGE_BYTES bytes in one call, but the data is " +
+                    "${data.size} bytes. Sign a hash of the data instead.",
             )
         }
-        return Signature.getInstance("Ed25519").signBytes(keyPair(alias).private, message)
+        return Signature.getInstance("Ed25519").signBytes(keyPair(alias).private, data)
     }
 }

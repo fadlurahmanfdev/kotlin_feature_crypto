@@ -2,69 +2,30 @@ package com.fadlurahmanfdev.crypto_vault.internal
 
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import com.fadlurahmanfdev.crypto_vault.model.ECDHRole
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.spec.ECPublicKeySpec
 import javax.crypto.KeyAgreement
 
-/** What the caller says about one key agreement. */
-internal class EcdhRequest(
-    val peerPublicKeyBytes: ByteArray,
-    val role: ECDHRole,
-    val contextBytes: ByteArray,
-    val saltBytes: ByteArray,
-)
-
 /**
- * ECDH on P-256, then HKDF-SHA256. The HKDF info has a 4-byte length in front of each field:
- * `label | initiator public key | responder public key | context`, with the public keys as 65-byte SEC 1
- * points. Software and Keystore keys share this code.
+ * ECDH on P-256, then HKDF-SHA256 with the salt and `info` that the caller passes, unchanged. What `info`
+ * holds is the caller's contract. Software and Keystore keys share this code.
  */
 internal object EcdhOps {
-    private const val LABEL = "crypto_vault/ecdh-p256/v1"
-    private val LABEL_BYTES = LABEL.toByteArray(Charsets.UTF_8)
-
-    /**
-     * [agreement] must be a new `ECDH` [KeyAgreement], from the provider that holds [privateKey].
-     * [ownPublicKey] is the public key of [privateKey].
-     */
+    /** [agreement] must be a new `ECDH` [KeyAgreement], from the provider that holds [privateKey]. */
     fun deriveKey(
         agreement: KeyAgreement,
         privateKey: PrivateKey,
-        ownPublicKey: P256PublicKey,
-        request: EcdhRequest,
+        peerPublicKeyBytes: ByteArray,
+        saltBytes: ByteArray,
+        infoBytes: ByteArray,
     ): ByteArray {
-        if (request.contextBytes.isEmpty()) {
-            throw CryptoVaultException(CryptoVaultErrorCode.INVALID_ARGUMENT, "contextBytes must not be empty")
-        }
-        val peer = P256.decodePublicKey(request.peerPublicKeyBytes)
-        val info =
-            when (request.role) {
-                ECDHRole.INITIATOR ->
-                    LengthPrefixed.build(
-                        LABEL_BYTES,
-                        ownPublicKey.point,
-                        peer.point,
-                        request.contextBytes,
-                    )
-                ECDHRole.RESPONDER ->
-                    LengthPrefixed.build(
-                        LABEL_BYTES,
-                        peer.point,
-                        ownPublicKey.point,
-                        request.contextBytes,
-                    )
-            }
-        try {
-            return Ecdh.deriveKey(request.saltBytes, info) {
-                agreement.init(privateKey)
-                agreement.doPhase(peer.key, true)
-                sharedSecret(agreement)
-            }
-        } finally {
-            info.fill(0)
+        val peer = P256.decodePublicKey(peerPublicKeyBytes)
+        return Ecdh.deriveKey(saltBytes, infoBytes) {
+            agreement.init(privateKey)
+            agreement.doPhase(peer.key, true)
+            sharedSecret(agreement)
         }
     }
 

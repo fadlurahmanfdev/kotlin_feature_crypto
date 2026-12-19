@@ -179,14 +179,18 @@ class CryptoVaultHPKETest {
     }
 
     @Test
+    fun the_info_may_be_empty_and_must_match() {
+        val key = vault.generateKey(suite)
+        val payload = vault.encrypt(key.publicKeyBytes, data, ByteArray(0), suite)
+
+        assertArrayEquals(data, vault.decrypt(key, payload, ByteArray(0), suite))
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { vault.decrypt(key, payload, info, suite) }
+    }
+
+    @Test
     fun argument_problems_are_invalid_argument() {
         val key = vault.generateKey(suite)
-        val payload = vault.encrypt(key.publicKeyBytes, data, info, suite)
 
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) { vault.decrypt(key, payload, ByteArray(0), suite) }
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
-            vault.encrypt(key.publicKeyBytes, data, ByteArray(0), suite)
-        }
         assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
             vault.encrypt(key.publicKeyBytes, ByteArray(16 * 1024 * 1024 + 1), info, suite)
         }
