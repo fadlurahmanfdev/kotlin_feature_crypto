@@ -31,6 +31,9 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
 
+      - name: Setup secure.properties
+        uses: ./.github/actions/setup-secure-properties
+
       - name: ktlint
         run: ./gradlew :crypto_vault:ktlintCheck
 

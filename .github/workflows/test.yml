@@ -26,5 +26,8 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
 
+      - name: Setup secure.properties
+        uses: ./.github/actions/setup-secure-properties
+
       - name: Run Android instrumented tests
         uses: ./.github/actions/setup-android-emulator

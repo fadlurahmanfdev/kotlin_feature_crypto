@@ -12,5 +12,6 @@ updates:
       - "/"
       - "/.github/actions/setup-android-emulator"
       - "/.github/actions/setup-maven-central"
+      - "/.github/actions/setup-secure-properties"
     schedule:
       interval: "weekly"

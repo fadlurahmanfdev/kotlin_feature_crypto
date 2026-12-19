@@ -1,0 +1,20 @@
+name: Setup secure.properties
+description: >
+  Creates secure.properties in the repository root. The Gradle build needs this file to exist.
+  Pass nvd_api_key only in jobs that run the OWASP dependency scan.
+
+inputs:
+  nvd_api_key:
+    description: NVD API key for the OWASP dependency scan. Leave empty when the job does not scan.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Create secure.properties
+      shell: bash
+      env:
+        NVD_API_KEY: ${{ inputs.nvd_api_key }}
+      run: |
+        printf 'NVD_API_KEY=%s\n' "${NVD_API_KEY}" > secure.properties

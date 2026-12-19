@@ -6,7 +6,14 @@ on:
       - v*
 
 jobs:
+  # Gate: a failed scan (CVSS >= 7.0) stops the release before anything is published.
+  dependency-check:
+    uses: ./.github/workflows/owasp-dependency-check.yml
+    secrets:
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
   release:
+    needs: dependency-check
     runs-on: ubuntu-latest
     environment: MavenCentral
     permissions:
@@ -26,6 +33,9 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
+
+      - name: Setup secure.properties
+        uses: ./.github/actions/setup-secure-properties
 
       - name: Run Android instrumented tests
         uses: ./.github/actions/setup-android-emulator

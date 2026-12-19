@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OWASP Dependency-Check suppressions.
+
+  Use this file for two cases only:
+    1. False positive: the scanner matched the wrong library.
+    2. Accepted risk: the CVE is real, but it does not affect this library, and you decided to accept it.
+
+  Rules:
+    - Always write <notes> with the reason.
+    - For accepted risk, always set an `until` date (yyyy-MM-dd). The rule stops working on that day,
+      so the CVE is reviewed again.
+    - Keep a rule as narrow as you can: one dependency + one CVE. Do not suppress a whole library.
+    - An unused rule fails the build (failBuildOnUnusedSuppressionRule). Delete the rule when the
+      dependency is updated or removed.
+
+  How to find the values: open the HTML report (crypto_vault/build/reports/dependency-check-report.html)
+  and copy the package URL and the CVE id from the finding.
+
+  Copy one template below, remove the comment markers, then edit it.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.4.xsd">
+
+    <!--
+    Template 1: accepted risk (real CVE, one dependency, expires).
+
+    <suppress until="2027-06-30">
+        <notes><![CDATA[
+            Why this CVE does not affect crypto_vault, or why we accept it.
+            Link to the issue or advisory: https://example.com/advisory
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/com\.example/some-library@.*$</packageUrl>
+        <cve>CVE-2024-00000</cve>
+    </suppress>
+    -->
+
+    <!--
+    Template 2: false positive (scanner matched the wrong library by CPE).
+
+    <suppress>
+        <notes><![CDATA[
+            The scanner matched this jar to a different product with the same name.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/com\.example/some-library@.*$</packageUrl>
+        <cpe>cpe:/a:other_vendor:other_product</cpe>
+    </suppress>
+    -->
+
+    <!--
+    Template 3: finding without a CVE id (for example a GitHub advisory), matched by name.
+
+    <suppress until="2027-06-30">
+        <notes><![CDATA[
+            Reason and link.
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/com\.example/some-library@.*$</packageUrl>
+        <vulnerabilityName>GHSA-xxxx-xxxx-xxxx</vulnerabilityName>
+    </suppress>
+    -->
+
+</suppressions>

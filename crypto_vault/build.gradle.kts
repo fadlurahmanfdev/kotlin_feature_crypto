@@ -84,9 +84,18 @@ if (secureFile != null) {
     throw Throwable("secure file is missing")
 }
 
+// A blank key (CI jobs that only need the file to exist) is treated as no key.
+val nvdApiKey: String? =
+    (secureProps.getProperty("NVD_API_KEY") ?: System.getenv("NVD_API_KEY"))
+        ?.takeIf { it.isNotBlank() }
+
 dependencyCheck {
+    failBuildOnCVSS = 7.0f // High and Critical fail the build
+    failOnError = true // do not turn a broken scan into a pass
     formats = listOf("HTML", "SARIF")
-    nvd.apiKey = secureProps.getProperty("NVD_API_KEY") ?: System.getenv("NVD_API_KEY")
+    suppressionFile = "$rootDir/config/dependency-check/suppressions.xml"
+    failBuildOnUnusedSuppressionRule = true // keep the suppression file clean
+    nvd.apiKey = nvdApiKey
     nvd.delay = 6000
     analyzers.assemblyEnabled = false
     analyzers.kev.enabled = false
