@@ -4,7 +4,6 @@ import com.fadlurahmanfdev.crypto_vault.EcTestVectors.assertCode
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.hex
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.tampered
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.withByteFlipped
-import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
@@ -77,12 +76,6 @@ class CryptoVaultHPKETest {
 
         assertArrayEquals(ByteArray(0), vault.decrypt(key, vault.encrypt(key.publicKeyBytes, ByteArray(0), info), info))
         assertArrayEquals(large, vault.decrypt(key, vault.encrypt(key.publicKeyBytes, large, info), info))
-    }
-
-    @Test
-    fun works_with_keys_from_the_x25519_vault() {
-        val key = CryptoVaultX25519.create().generateKey()
-        assertArrayEquals(data, vault.decrypt(key, vault.encrypt(key.publicKeyBytes, data, info), info))
     }
 
     @Test

@@ -37,9 +37,11 @@ class StandardVectorTest {
 
     @Test
     fun curve25519_public_keys_are_told_apart_by_their_encoding() {
-        val x25519 = Curve25519.x25519Encoded(ByteArray(32) { 1 })
-        assertTrue(Curve25519.isX25519(x25519))
+        // RFC 8410 header for OID 1.3.101.112 (Ed25519) and for 1.3.101.110 (X25519), then a 32-byte key.
+        val ed25519 = hex("302a300506032b6570032100") + ByteArray(32) { 1 }
+        val x25519 = hex("302a300506032b656e032100") + ByteArray(32) { 1 }
+        assertTrue(Curve25519.isEd25519(ed25519))
         assertFalse(Curve25519.isEd25519(x25519))
-        assertArrayEquals(ByteArray(32) { 1 }, Curve25519.rawPublicKey(x25519))
+        assertArrayEquals(ByteArray(32) { 1 }, Curve25519.rawPublicKey(ed25519))
     }
 }

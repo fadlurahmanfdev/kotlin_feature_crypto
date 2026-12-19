@@ -19,8 +19,6 @@ import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAOAEP
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAOAEPAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAPSS
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAPSSAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519
-import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.AESKeyOptions
@@ -311,16 +309,16 @@ class AndroidKeyStoreVaultTest {
         assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
             vault.generateKey(alias("ed25519_empty_challenge"), Ed25519KeyOptions(attestationChallenge = ByteArray(0)))
         }
-        // An ECDSA key and an X25519 key are not Ed25519 keys.
+        // An ECDSA key and an ECDH key are not Ed25519 keys.
         val ecdsa = alias("ed25519_ecdsa")
         CryptoVaultECDSAAndroidKeyStore.create().generateKey(ecdsa)
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.sign(ecdsa, aad, data) }
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
             CryptoVaultECDSAAndroidKeyStore.create().sign(alias, aad, data)
         }
-        val x25519 = alias("ed25519_x25519")
-        CryptoVaultX25519AndroidKeyStore.create().generateKey(x25519)
-        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.getPublicKey(x25519) }
+        val ecdh = alias("ed25519_ecdh")
+        CryptoVaultECDHAndroidKeyStore.create().generateKey(ecdh)
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.getPublicKey(ecdh) }
     }
 
     @Test
@@ -345,42 +343,6 @@ class AndroidKeyStoreVaultTest {
 
         assertNotEquals(KeyProtectionLevel.UNKNOWN, vault.getKeyInfo(alias).protectionLevel)
         assertTrue(CryptoVaultCertificateManager.create().getCertificateChain(alias).isNotEmpty())
-    }
-
-    @Test
-    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
-    fun x25519_both_sides_derive_the_same_key() {
-        val vault = CryptoVaultX25519AndroidKeyStore.create()
-        val alice = alias("x25519_alice")
-        val bob = alias("x25519_bob")
-        val alicePublic = vault.generateKey(alice)
-        val bobPublic = vault.generateKey(bob)
-
-        assertEquals(32, alicePublic.size)
-        val aliceKey = vault.deriveAESKey(alice, bobPublic, infoBytes = data)
-        assertArrayEquals(aliceKey, vault.deriveAESKey(bob, alicePublic, infoBytes = data))
-        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
-            vault.deriveAESKey(alice, bobPublic, infoBytes = ByteArray(0))
-        }
-
-        val aes = CryptoVaultAES.create()
-        val payload = aes.encrypt(aliceKey, data, aad)
-        assertArrayEquals(data, aes.decrypt(aliceKey, payload, aad))
-    }
-
-    @Test
-    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
-    fun x25519_keystore_and_software_keys_derive_the_same_key() {
-        val vault = CryptoVaultX25519AndroidKeyStore.create()
-        val software = CryptoVaultX25519.create()
-        val alias = alias("x25519_interop")
-        val publicKey = vault.generateKey(alias)
-        val peer = software.generateKey()
-
-        assertArrayEquals(
-            software.deriveAESKey(peer.privateKeyBytes, publicKey, infoBytes = data),
-            vault.deriveAESKey(alias, peer.publicKeyBytes, infoBytes = data),
-        )
     }
 
     @Test
