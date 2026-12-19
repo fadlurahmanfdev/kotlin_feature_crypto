@@ -2,54 +2,75 @@ package com.fadlurahmanfdev.crypto_vault.api.aes
 
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import com.fadlurahmanfdev.crypto_vault.internal.AesCipher
+import com.fadlurahmanfdev.crypto_vault.internal.AesAead
 import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
-import com.fadlurahmanfdev.crypto_vault.model.AESMode
-import com.fadlurahmanfdev.crypto_vault.model.EncryptedData
 import java.security.SecureRandom
 import javax.crypto.spec.SecretKeySpec
 
-/** AES with keys held by the caller. Prefer [CryptoVaultAESAndroidKeyStore] when the key can stay on the device. */
+/**
+ * AES-256-GCM with a key held by the caller. Prefer [CryptoVaultAESAndroidKeyStore] when the key can stay
+ * on the device.
+ *
+ * Every call to [encrypt] returns one payload: `| version (1) | nonce (12) | cipher text | tag (16) |`.
+ * The nonce is made for you and is never reused. [decrypt] takes the whole payload.
+ *
+ * Rules to follow:
+ * - Use one key for one purpose only.
+ * - Never use a password as a key. Derive a key from it first.
+ * - A random 96-bit nonce is safe for about 2^32 messages per key. Count your messages and change the key
+ *   before that. This class cannot count them for you.
+ * - One message holds at most 16 MiB. Split bigger data into chunks, and put the chunk index and a
+ *   "last chunk" flag into the `aadBytes` of each chunk.
+ * - Wipe your own key and plain text buffers with `fill(0)` when you are done. This class keeps no copy,
+ *   but the JCA key object it makes for one call cannot be cleared.
+ */
 class CryptoVaultAES private constructor() {
     companion object {
-        private const val BITS_PER_BYTE = 8
-        private val KEY_SIZES = setOf(128, 256)
+        private const val KEY_BYTES = 32
 
+        /** Creates a vault. */
         fun create(): CryptoVaultAES = CryptoVaultAES()
     }
 
-    /** Returns [keySize] / 8 random bytes. */
-    fun generateKey(keySize: Int = 256): ByteArray {
-        if (keySize !in KEY_SIZES) {
-            throw CryptoVaultException(
-                CryptoVaultErrorCode.INVALID_KEY_SIZE,
-                "AES key size must be one of $KEY_SIZES, but was $keySize",
-            )
+    /** Returns 32 random bytes, which is an AES-256 key. */
+    fun generateKey(): ByteArray =
+        vaultCall("generate an AES key") {
+            ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
         }
-        return ByteArray(keySize / BITS_PER_BYTE).also { SecureRandom().nextBytes(it) }
-    }
 
+    /**
+     * Encrypts [plainTextBytes] with [keyBytes] and returns the payload.
+     *
+     * @param keyBytes 32 bytes. Otherwise `INVALID_KEY`.
+     * @param plainTextBytes at most 16 MiB. Otherwise `INVALID_ARGUMENT`.
+     * @param aadBytes required and not empty. Context that your app chooses to say what the message is for,
+     *   such as `"com.example.notes/v1/note/42"`. It is not secret and it is not stored in the payload, but
+     *   [decrypt] needs the same bytes. A payload made for one `aadBytes` cannot be opened with another.
+     */
     fun encrypt(
         keyBytes: ByteArray,
         plainTextBytes: ByteArray,
-        mode: AESMode = AESMode.GCM,
-    ): EncryptedData = vaultCall("encrypt with AES") { AesCipher.encrypt(secretKey(keyBytes), plainTextBytes, mode) }
+        aadBytes: ByteArray,
+    ): ByteArray = vaultCall("encrypt with AES") { AesAead.seal(secretKey(keyBytes), plainTextBytes, aadBytes) }
 
+    /**
+     * Opens a payload from [encrypt] and returns the plain text.
+     *
+     * Throws `INTEGRITY_CHECK_FAILED`, always with the same message, when the payload is too short, has an
+     * unknown version, was changed, or when [keyBytes] or [aadBytes] differ from the ones used to encrypt.
+     * Never use the result of a failed call: there is none.
+     */
     fun decrypt(
         keyBytes: ByteArray,
-        encryptedBytes: ByteArray,
-        ivBytes: ByteArray,
-        mode: AESMode = AESMode.GCM,
-    ): ByteArray =
-        vaultCall("decrypt with AES") {
-            AesCipher.decrypt(secretKey(keyBytes), encryptedBytes, ivBytes, mode)
-        }
+        payloadBytes: ByteArray,
+        aadBytes: ByteArray,
+    ): ByteArray = vaultCall("decrypt with AES") { AesAead.open(secretKey(keyBytes), payloadBytes, aadBytes) }
 
     private fun secretKey(keyBytes: ByteArray): SecretKeySpec {
-        if (keyBytes.size * BITS_PER_BYTE !in KEY_SIZES) {
+        if (keyBytes.size != KEY_BYTES) {
             throw CryptoVaultException(
                 CryptoVaultErrorCode.INVALID_KEY,
-                "AES key must be 16 or 32 bytes, but was ${keyBytes.size}",
+                "AES key must be $KEY_BYTES bytes, but was ${keyBytes.size}",
             )
         }
         return SecretKeySpec(keyBytes, "AES")

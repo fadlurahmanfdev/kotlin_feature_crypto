@@ -4,33 +4,48 @@ import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import com.fadlurahmanfdev.crypto_vault.internal.AesCipher
+import com.fadlurahmanfdev.crypto_vault.internal.AesAead
 import com.fadlurahmanfdev.crypto_vault.internal.AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.AESKeyOptions
-import com.fadlurahmanfdev.crypto_vault.model.AESMode
-import com.fadlurahmanfdev.crypto_vault.model.EncryptedData
 import javax.crypto.KeyGenerator
 
-/** AES with keys that never leave Android Keystore. */
+/**
+ * AES-256-GCM with keys that never leave Android Keystore. The payload is the same as in [CryptoVaultAES]:
+ * `| version (1) | nonce (12) | cipher text | tag (16) |`.
+ *
+ * Rules to follow:
+ * - Use one alias for one purpose only.
+ * - Keystore keys do not survive an app reinstall or a device restore, and a key can be invalidated (for
+ *   example when the screen lock is removed). Never keep data encrypted by this class as the only copy.
+ * - Keystore does not count messages. A random 96-bit nonce is safe for about 2^32 messages per key, so
+ *   count your messages and generate a new key before that.
+ * - One message holds at most 16 MiB. Split bigger data into chunks, and put the chunk index and a
+ *   "last chunk" flag into the `aadBytes` of each chunk.
+ */
 class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {
-        private val KEY_SIZES = setOf(128, 256)
+        private const val KEY_BITS = 256
 
+        /** Creates a vault. */
         fun create(): CryptoVaultAESAndroidKeyStore = CryptoVaultAESAndroidKeyStore()
     }
 
-    /** Creates a key under [keyStoreAlias], replacing any key already there. */
+    /**
+     * Creates an AES-256-GCM key under [keyStoreAlias].
+     *
+     * Throws `KEY_ALREADY_EXISTS` when the alias is taken, so a key cannot be lost by mistake. Call
+     * [deleteKey] first when you want to replace a key. The data it protected can then never be opened.
+     */
     fun generateKey(
         keyStoreAlias: String,
         options: AESKeyOptions = AESKeyOptions(),
     ) {
         vaultCall("generate an AES key") {
-            AndroidKeyStore.requireAlias(keyStoreAlias)
-            if (options.keySize !in KEY_SIZES) {
+            if (AndroidKeyStore.contains(keyStoreAlias)) {
                 throw CryptoVaultException(
-                    CryptoVaultErrorCode.INVALID_KEY_SIZE,
-                    "AES key size must be one of $KEY_SIZES, but was ${options.keySize}",
+                    CryptoVaultErrorCode.KEY_ALREADY_EXISTS,
+                    "A Keystore entry already exists for alias \"$keyStoreAlias\". Delete it first to replace it.",
                 )
             }
             val spec =
@@ -39,9 +54,9 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKe
                     KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
                     options.protection,
                 ) {
-                    setKeySize(options.keySize)
-                    setBlockModes(AesCipher.blockMode(options.mode))
-                    setEncryptionPaddings(AesCipher.padding(options.mode))
+                    setKeySize(KEY_BITS)
+                    setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                     setRandomizedEncryptionRequired(true)
                 }
             val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, AndroidKeyStore.PROVIDER)
@@ -50,23 +65,36 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKe
         }
     }
 
-    /** [mode] must be the mode the key was generated with. */
+    /**
+     * Encrypts [plainTextBytes] with the key under [keyStoreAlias] and returns the payload.
+     *
+     * @param plainTextBytes at most 16 MiB. Otherwise `INVALID_ARGUMENT`.
+     * @param aadBytes required and not empty. Context that your app chooses to say what the message is for,
+     *   such as `"com.example.notes/v1/note/42"`. It is not secret and it is not stored in the payload, but
+     *   [decrypt] needs the same bytes. A payload made for one `aadBytes` cannot be opened with another.
+     */
     fun encrypt(
         keyStoreAlias: String,
         plainTextBytes: ByteArray,
-        mode: AESMode = AESMode.GCM,
-    ): EncryptedData =
+        aadBytes: ByteArray,
+    ): ByteArray =
         vaultCall("encrypt with the Keystore AES key") {
-            AesCipher.encrypt(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), plainTextBytes, mode)
+            AesAead.seal(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), plainTextBytes, aadBytes)
         }
 
+    /**
+     * Opens a payload from [encrypt] and returns the plain text.
+     *
+     * Throws `INTEGRITY_CHECK_FAILED`, always with the same message, when the payload is too short, has an
+     * unknown version, was changed, or when the key or [aadBytes] differ from the ones used to encrypt.
+     * Problems with the key itself, such as `KEY_NOT_FOUND` or `USER_NOT_AUTHENTICATED`, keep their own code.
+     */
     fun decrypt(
         keyStoreAlias: String,
-        encryptedBytes: ByteArray,
-        ivBytes: ByteArray,
-        mode: AESMode = AESMode.GCM,
+        payloadBytes: ByteArray,
+        aadBytes: ByteArray,
     ): ByteArray =
         vaultCall("decrypt with the Keystore AES key") {
-            AesCipher.decrypt(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), encryptedBytes, ivBytes, mode)
+            AesAead.open(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), payloadBytes, aadBytes)
         }
 }

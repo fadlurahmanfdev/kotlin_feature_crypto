@@ -25,6 +25,18 @@ internal inline fun <T> vaultCall(
     }
 }
 
+private fun isUserNotAuthenticated(error: Throwable): Boolean =
+    error is UserNotAuthenticatedException || error.message == "Key user not authenticated"
+
+/**
+ * `true` when the key itself cannot be used right now, whatever the input is: the key was invalidated, or the
+ * user must authenticate first. Such a failure does not depend on secret input, so it is safe to report.
+ */
+internal fun isKeyStateFailure(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }
+        .take(MAX_CAUSE_DEPTH)
+        .any { it is KeyPermanentlyInvalidatedException || isUserNotAuthenticated(it) }
+
 internal fun mapFailure(
     action: String,
     error: Exception,
@@ -34,8 +46,7 @@ internal fun mapFailure(
     val code =
         when {
             causes.any { it is KeyPermanentlyInvalidatedException } -> CryptoVaultErrorCode.KEY_PERMANENTLY_INVALIDATED
-            causes.any { it is UserNotAuthenticatedException || it.message == "Key user not authenticated" } ->
-                CryptoVaultErrorCode.USER_NOT_AUTHENTICATED
+            causes.any(::isUserNotAuthenticated) -> CryptoVaultErrorCode.USER_NOT_AUTHENTICATED
             causes.any { it is AEADBadTagException } -> CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && causes.any { it is StrongBoxUnavailableException } ->
                 CryptoVaultErrorCode.STRONG_BOX_NOT_SUPPORTED

@@ -10,7 +10,7 @@ Using a tool that does not read `AGENTS.md` by itself?
 
 ## Project
 
-Android Kotlin library for cryptography: AES, RSA, EC, Ed25519, X25519 and HPKE. Keys can be held by the caller or
+Android Kotlin library for cryptography: AES, RSA, EC, Ed25519 and HPKE. Keys can be held by the caller or
 kept in Android Keystore (TEE or StrongBox).
 
 | Item | Value |
@@ -19,7 +19,7 @@ kept in Android Keystore (TEE or StrongBox).
 | Sample module | `app` (package `com.fadlurahmanfdev.example`) |
 | Min SDK | 24 |
 | Language / JDK | Kotlin 1.9, JDK 17 |
-| Main dependency | Tink (software Ed25519, X25519, HPKE) |
+| Main dependency | Tink (software Ed25519, HPKE) |
 | Versions | `gradle/libs.versions.toml` |
 | Published as | `com.fadlurahmanfdev:crypto_vault` on Maven Central |
 
@@ -44,7 +44,7 @@ Before you finish a change, `ktlintCheck`, `detekt` and the unit tests must pass
 
 | Directory | Purpose |
 |---|---|
-| `api` | User-facing classes (`CryptoVaultAES`, `CryptoVaultRSAAndroidKeyStore`, ...) |
+| `api` | User-facing classes (`CryptoVaultAES`, `CryptoVaultRSAOAEPAndroidKeyStore`, ...) |
 | `model` | Data classes and enums used by consumers |
 | `exception` | `CryptoVaultException` and `CryptoVaultErrorCode` |
 | `internal` | Internal contracts and default implementations |
