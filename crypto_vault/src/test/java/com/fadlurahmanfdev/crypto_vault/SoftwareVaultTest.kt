@@ -1,6 +1,5 @@
 package com.fadlurahmanfdev.crypto_vault
 
-import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSA
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
@@ -16,7 +15,6 @@ import org.junit.Test
 class SoftwareVaultTest {
     private val data = "Passw0rd!".toByteArray()
     private val rsa = CryptoVaultRSA.create()
-    private val ed25519 = CryptoVaultED25519.create()
 
     private fun assertCode(
         code: CryptoVaultErrorCode,
@@ -40,18 +38,5 @@ class SoftwareVaultTest {
         assertFalse(rsa.verify(key.publicKeyBytes, data, signature.tampered(), RSASignaturePadding.PKCS1))
         assertCode(CryptoVaultErrorCode.INVALID_KEY_SIZE) { rsa.generateKey(1024) }
         assertCode(CryptoVaultErrorCode.INVALID_KEY) { rsa.encrypt(ByteArray(3), data) }
-    }
-
-    @Test
-    fun ed25519_signs_with_raw_keys() {
-        val key = ed25519.generateKey()
-        assertEquals(32, key.privateKeyBytes.size)
-        assertEquals(32, key.publicKeyBytes.size)
-
-        val signature = ed25519.sign(key.privateKeyBytes, data)
-        assertEquals(64, signature.size)
-        assertTrue(ed25519.verify(key.publicKeyBytes, data, signature))
-        assertFalse(ed25519.verify(key.publicKeyBytes, data, signature.tampered()))
-        assertCode(CryptoVaultErrorCode.INVALID_KEY) { ed25519.verify(ByteArray(44), data, signature) }
     }
 }

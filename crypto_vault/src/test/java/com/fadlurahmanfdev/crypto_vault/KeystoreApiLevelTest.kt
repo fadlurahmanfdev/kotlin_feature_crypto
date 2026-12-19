@@ -37,8 +37,9 @@ class KeystoreApiLevelTest {
         val ed25519 = CryptoVaultED25519AndroidKeyStore.create()
         assertNotSupported { ed25519.generateKey("alias") }
         assertNotSupported { ed25519.getPublicKey("alias") }
-        assertNotSupported { ed25519.sign("alias", byteArrayOf(1)) }
-        assertNotSupported { ed25519.verify("alias", byteArrayOf(1), ByteArray(64)) }
+        assertNotSupported { ed25519.getKeyInfo("alias") }
+        assertNotSupported { ed25519.sign("alias", byteArrayOf(1), byteArrayOf(2)) }
+        assertNotSupported { ed25519.verify("alias", byteArrayOf(1), byteArrayOf(2), ByteArray(64)) }
     }
 
     @Test
