@@ -106,7 +106,7 @@ Everything else is a contract between your app and the other side, and it is you
 | How a payload is packed: a version, a key ID, a wrapped key next to its AES payload | Your own code around the bytes the library returns |
 | Replay, expiry, how public keys are registered, who may do what | Your app and your server |
 
-Build the bytes the same way on both sides. Put a length in front of every field that can change in size, because joining bare fields can give two different messages the same bytes. Use a different label for each flow, so that a signature or a payload made for one flow cannot be used in another. The sample app shows one way to do it in `ExampleContract`. In the examples below, `buildSignedMessage` and `buildKdfInfo` stand for your own code of that kind.
+Build the bytes the same way on both sides. Put a length in front of every field that can change in size, because joining bare fields can give two different messages the same bytes. Use a different label for each flow, so that a signature or a payload made for one flow cannot be used in another. The sample app shows one way to do it, following the best practice of each algorithm: each algorithm screen has a raw call and a "Best practice" example. The contract code is in `app/.../domain/contract` and the checks of the other side (a stand-in for your server) are in `domain/recipient`. They are examples. Your own layout can be different, as long as both sides build the same bytes. In the examples below, `buildSignedMessage` and `buildKdfInfo` stand for your own code of that kind.
 
 ## Key and data formats
 

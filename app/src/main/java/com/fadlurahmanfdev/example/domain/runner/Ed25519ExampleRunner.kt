@@ -5,7 +5,6 @@ import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.example.data.ExampleResult
-import com.fadlurahmanfdev.example.domain.contract.ExampleContract
 import com.fadlurahmanfdev.example.data.ResultLine
 
 class Ed25519ExampleRunner(
@@ -14,53 +13,42 @@ class Ed25519ExampleRunner(
         CryptoVaultED25519AndroidKeyStore.create(),
 ) {
     private val message = "Transfer 10 to account 42"
-    private fun signedMessage(
-        content: ByteArray,
-        label: String = "com.fadlurahmanfdev.example/ed25519/v1/transfer",
-    ) = ExampleContract.signedMessage(label, keyId = "key-1", identifier = "account-42", content = content)
-
     fun runSignAndVerify(): ExampleResult = scenario("ED25519 sign and verify") {
         val data = message.toByteArray()
         val key = cryptoVaultED25519.generateKey()
-        val signature = cryptoVaultED25519.sign(key.privateKeyBytes, signedMessage(data))
+        val signature = cryptoVaultED25519.sign(key.privateKeyBytes, data)
         listOf(
             ResultLine("message", message),
-            ResultLine("signed bytes (label, key ID, identifier, content)", signedMessage(data).base64()),
             ResultLine("private key (32-byte seed)", key.privateKeyBytes.base64()),
             ResultLine("public key (32 bytes)", key.publicKeyBytes.base64()),
             ResultLine("signature (64 bytes)", signature.base64()),
             ResultLine(
                 "signature verified",
-                cryptoVaultED25519.verify(key.publicKeyBytes, signedMessage(data), signature).toString(),
+                cryptoVaultED25519.verify(key.publicKeyBytes, data, signature).toString(),
             ),
         )
     }
 
-    fun runTamperChecks(): ExampleResult = scenario("ED25519 other label and changed data") {
+    fun runTamperChecks(): ExampleResult = scenario("ED25519 changed data") {
         val data = message.toByteArray()
         val key = cryptoVaultED25519.generateKey()
-        val signature = cryptoVaultED25519.sign(key.privateKeyBytes, signedMessage(data))
-        val otherLabel = "com.fadlurahmanfdev.example/ed25519/v1/login"
+        val signature = cryptoVaultED25519.sign(key.privateKeyBytes, data)
         val changedData = "Transfer 99 to account 42".toByteArray()
         listOf(
             ResultLine("message", message),
             ResultLine(
-                "same label and data",
-                cryptoVaultED25519.verify(key.publicKeyBytes, signedMessage(data), signature).toString(),
-            ),
-            ResultLine(
-                "other label",
-                cryptoVaultED25519.verify(key.publicKeyBytes, signedMessage(data, otherLabel), signature).toString(),
+                "same data",
+                cryptoVaultED25519.verify(key.publicKeyBytes, data, signature).toString(),
             ),
             ResultLine(
                 "changed data",
-                cryptoVaultED25519.verify(key.publicKeyBytes, signedMessage(changedData), signature).toString(),
+                cryptoVaultED25519.verify(key.publicKeyBytes, changedData, signature).toString(),
             ),
             ResultLine(
                 "changed signature",
                 cryptoVaultED25519.verify(
                     key.publicKeyBytes,
-                    signedMessage(data),
+                    data,
                     signature.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() },
                 ).toString(),
             ),
@@ -73,7 +61,7 @@ class Ed25519ExampleRunner(
         val data = message.toByteArray()
         if (ed25519KeyStore.isKeyExist(alias)) ed25519KeyStore.deleteKey(alias)
         val publicKey = ed25519KeyStore.generateKey(alias)
-        val signature = ed25519KeyStore.sign(alias, signedMessage(data))
+        val signature = ed25519KeyStore.sign(alias, data)
         listOf(
             ResultLine("message", message),
             ResultLine("alias", alias),
@@ -82,11 +70,11 @@ class Ed25519ExampleRunner(
             ResultLine("signature (64 bytes)", signature.base64()),
             ResultLine(
                 "verified by Keystore key",
-                ed25519KeyStore.verify(alias, signedMessage(data), signature).toString(),
+                ed25519KeyStore.verify(alias, data, signature).toString(),
             ),
             ResultLine(
                 "verified by software vault",
-                cryptoVaultED25519.verify(publicKey, signedMessage(data), signature).toString(),
+                cryptoVaultED25519.verify(publicKey, data, signature).toString(),
             ),
         )
     }

@@ -3,12 +3,17 @@ package com.fadlurahmanfdev.example.presentation
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.FeatureModel
+import com.fadlurahmanfdev.example.domain.runner.RsaBestPracticeRunner
+import com.fadlurahmanfdev.example.domain.runner.SignatureScheme
+import com.fadlurahmanfdev.example.domain.runner.SigningBestPracticeRunner
 import com.fadlurahmanfdev.example.domain.runner.RsaExampleRunner
 import kotlin.concurrent.thread
 
 class RSAExampleActivity : AlgorithmExampleActivity() {
 
     private val runner = RsaExampleRunner()
+    private val oaepBestPractice = RsaBestPracticeRunner()
+    private val pssBestPractice = SigningBestPracticeRunner(SignatureScheme.rsaPss())
 
     override val toolbarTitle: String = "RSA Examples"
 
@@ -16,13 +21,13 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
         FeatureModel(
             featureIcon = R.drawable.ic_scenario_encrypt,
             title = "Encrypt and decrypt (OAEP)",
-            desc = "Generate a 3072-bit key pair, wrap a fresh AES key with RSA-OAEP, and decrypt the payload.",
+            desc = "Raw calls: wrap a fresh AES key with RSA-OAEP, encrypt with AES, and open the payload.",
             enum = "RSA_OAEP",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_rsa,
             title = "Sign and verify (PSS)",
-            desc = "Sign a message with RSA-PSS and a context, then check what a changed message or context does.",
+            desc = "Raw call: sign the bytes you pass with RSA-PSS, then check what a changed message does.",
             enum = "RSA_PSS",
         ),
         FeatureModel(
@@ -37,12 +42,26 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
             desc = "Create a signing key in Android Keystore and verify its signature with both vaults.",
             enum = "RSA_KEYSTORE_PSS",
         ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_scenario_encrypt,
+            title = "Best practice: send data to a public key",
+            desc = "A fresh AES key per message wrapped with OAEP, version and key ID, aad. A wrong key, record or byte is rejected.",
+            enum = "RSA_OAEP_BEST_PRACTICE",
+        ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_algorithm_rsa,
+            title = "Best practice: signed challenge (PSS)",
+            desc = "Enroll with proof of possession, sign label, key ID, challenge and content. Replay, expiry and revoked keys are rejected.",
+            enum = "RSA_PSS_BEST_PRACTICE",
+        ),
     )
 
     override fun onClicked(item: FeatureModel) {
         val run: () -> ExampleResult = when (item.enum) {
             "RSA_OAEP" -> runner::runEncryptDecrypt
             "RSA_PSS" -> runner::runSignVerify
+            "RSA_OAEP_BEST_PRACTICE" -> oaepBestPractice::run
+            "RSA_PSS_BEST_PRACTICE" -> pssBestPractice::run
             "RSA_KEYSTORE_OAEP" -> { { runner.runKeystoreEncryptDecrypt(applicationContext) } }
             "RSA_KEYSTORE_PSS" -> { { runner.runKeystoreSignVerify(applicationContext) } }
             else -> return
