@@ -15,8 +15,10 @@ import com.fadlurahmanfdev.crypto_vault.api.ecdsa.CryptoVaultECDSAAndroidKeyStor
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.hpke.CryptoVaultHPKE
-import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSA
-import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAOAEP
+import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAOAEPAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAPSS
+import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAPSSAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
@@ -28,9 +30,7 @@ import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.HPKESuite
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtectionLevel
-import com.fadlurahmanfdev.crypto_vault.model.RSAEncryptionPadding
 import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
-import com.fadlurahmanfdev.crypto_vault.model.RSASignaturePadding
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -123,32 +123,75 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
-    fun rsa_round_trips_with_each_padding() {
-        val vault = CryptoVaultRSAAndroidKeyStore.create()
-        val software = CryptoVaultRSA.create()
+    fun rsa_oaep_decrypts_what_the_software_vault_encrypts() {
+        val vault = CryptoVaultRSAOAEPAndroidKeyStore.create()
+        val software = CryptoVaultRSAOAEP.create()
+        val alias = alias("rsa_oaep")
 
-        val alias = alias("rsa")
         val publicKey = vault.generateKey(alias)
-        assertArrayEquals(publicKey, vault.getPublicKey(alias))
-        assertArrayEquals(data, vault.decrypt(alias, vault.encrypt(alias, data)))
-        assertArrayEquals(data, vault.decrypt(alias, software.encrypt(publicKey, data)))
-        val signature = vault.sign(alias, data)
-        assertTrue(vault.verify(alias, data, signature))
-        assertTrue(software.verify(publicKey, data, signature))
-        assertFalse(vault.verify(alias, data, signature.tampered()))
+        val info = vault.getKeyInfo(alias)
 
-        val pkcs1 = alias("rsa_pkcs1")
-        vault.generateKey(
-            pkcs1,
-            RSAKeyOptions(
-                encryptionPadding = RSAEncryptionPadding.PKCS1,
-                signaturePadding = RSASignaturePadding.PKCS1,
-            ),
-        )
-        val encrypted = vault.encrypt(pkcs1, data, RSAEncryptionPadding.PKCS1)
-        assertArrayEquals(data, vault.decrypt(pkcs1, encrypted, RSAEncryptionPadding.PKCS1))
-        val pkcs1Signature = vault.sign(pkcs1, data, RSASignaturePadding.PKCS1)
-        assertTrue(vault.verify(pkcs1, data, pkcs1Signature, RSASignaturePadding.PKCS1))
+        assertArrayEquals(publicKey, vault.getPublicKey(alias))
+        assertTrue(info.keySize == 3072 || info.keySize == 2048)
+        assertNotEquals(KeyProtectionLevel.UNKNOWN, info.protectionLevel)
+        assertArrayEquals(data, vault.decrypt(alias, vault.encrypt(alias, data, aad), aad))
+        assertArrayEquals(data, vault.decrypt(alias, software.encrypt(publicKey, data, aad), aad))
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) {
+            vault.decrypt(alias, software.encrypt(publicKey, data, aad), "other".toByteArray())
+        }
+        assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) {
+            vault.decrypt(alias, software.encrypt(software.generateKey(2048).publicKeyBytes, data, aad), aad)
+        }
+    }
+
+    @Test
+    fun rsa_oaep_key_uses_the_fallback_size_only_when_it_has_to() {
+        val vault = CryptoVaultRSAOAEPAndroidKeyStore.create()
+        val alias = alias("rsa_oaep_size")
+
+        vault.generateKey(alias, RSAKeyOptions(keySize = 2048, fallbackKeySize = null))
+
+        assertEquals(2048, vault.getKeyInfo(alias).keySize)
+        assertCode(CryptoVaultErrorCode.INVALID_KEY_SIZE) {
+            vault.generateKey(alias("rsa_oaep_bad"), RSAKeyOptions(keySize = 1024))
+        }
+        assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
+            vault.generateKey(alias("rsa_oaep_bad2"), RSAKeyOptions(keySize = 2048, fallbackKeySize = 2048))
+        }
+    }
+
+    @Test
+    fun rsa_pss_signs_what_the_software_vault_verifies() {
+        val vault = CryptoVaultRSAPSSAndroidKeyStore.create()
+        val software = CryptoVaultRSAPSS.create()
+        val alias = alias("rsa_pss")
+        val context = "com.example/v1/login-42".toByteArray()
+
+        val publicKey = vault.generateKey(alias)
+        val signature = vault.sign(alias, context, data)
+
+        assertEquals(vault.getKeyInfo(alias).keySize / 8, signature.size)
+        assertTrue(vault.verify(alias, context, data, signature))
+        assertTrue(software.verify(publicKey, context, data, signature))
+        val otherSignature = software.sign(software.generateKey(2048).privateKeyBytes, context, data)
+        assertFalse(vault.verify(alias, context, data, otherSignature))
+        assertFalse(vault.verify(alias, context, data, signature.tampered()))
+        assertFalse(vault.verify(alias, "other".toByteArray(), data, signature))
+    }
+
+    @Test
+    fun rsa_keys_are_for_one_purpose_and_are_never_replaced() {
+        val oaep = CryptoVaultRSAOAEPAndroidKeyStore.create()
+        val pss = CryptoVaultRSAPSSAndroidKeyStore.create()
+        val oaepAlias = alias("rsa_purpose_oaep")
+        val pssAlias = alias("rsa_purpose_pss")
+        oaep.generateKey(oaepAlias, RSAKeyOptions(keySize = 2048))
+        pss.generateKey(pssAlias, RSAKeyOptions(keySize = 2048))
+
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { pss.sign(oaepAlias, "c".toByteArray(), data) }
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { oaep.decrypt(pssAlias, ByteArray(500), aad) }
+        assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { oaep.generateKey(oaepAlias) }
+        assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { oaep.getKeyInfo(alias("rsa_missing")) }
     }
 
     @Test

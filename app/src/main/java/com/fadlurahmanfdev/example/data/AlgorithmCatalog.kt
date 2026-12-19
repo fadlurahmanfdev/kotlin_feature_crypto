@@ -23,7 +23,7 @@ enum class AlgorithmCatalog(
     ),
     RSA(
         title = "RSA",
-        subtitle = "Asymmetric encryption, signing, and Android Keystore",
+        subtitle = "OAEP encryption and PSS signatures with software and Keystore keys",
         iconRes = R.drawable.ic_algorithm_rsa,
         activityClass = RSAExampleActivity::class.java,
     ),

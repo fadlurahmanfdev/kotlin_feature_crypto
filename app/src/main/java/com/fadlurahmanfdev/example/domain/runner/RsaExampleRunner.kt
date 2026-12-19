@@ -1,63 +1,96 @@
 package com.fadlurahmanfdev.example.domain.runner
 
-import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSA
-import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAAndroidKeyStore
+import android.content.Context
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
+import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAOAEP
+import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAOAEPAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAPSS
+import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAPSSAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
+import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
 
 class RsaExampleRunner(
-    private val cryptoVaultRSA: CryptoVaultRSA = CryptoVaultRSA.create(),
-    private val cryptoVaultRSAAndroidKeyStore: CryptoVaultRSAAndroidKeyStore =
-        CryptoVaultRSAAndroidKeyStore.create(),
+    private val oaep: CryptoVaultRSAOAEP = CryptoVaultRSAOAEP.create(),
+    private val oaepKeyStore: CryptoVaultRSAOAEPAndroidKeyStore = CryptoVaultRSAOAEPAndroidKeyStore.create(),
+    private val pss: CryptoVaultRSAPSS = CryptoVaultRSAPSS.create(),
+    private val pssKeyStore: CryptoVaultRSAPSSAndroidKeyStore = CryptoVaultRSAPSSAndroidKeyStore.create(),
+    private val keyManager: CryptoVaultKeyManager = CryptoVaultKeyManager.create(),
 ) {
-    private val plainText = "Passw0rd!"
-    private val keystoreAlias = "example_rsa"
+    private val message = "Transfer 10 to account 42"
+    private val aad = "com.fadlurahmanfdev.example/rsa-oaep/v1/key-1".toByteArray()
+    private val context = "com.fadlurahmanfdev.example/rsa-pss/v1/transfer-8f3a".toByteArray()
 
-    fun runSimpleKeyEncryptDecryptSignVerify(): ExampleResult = scenario("RSA with software key pair") {
-        val data = plainText.toByteArray()
-        val key = cryptoVaultRSA.generateKey()
-        val encrypted = cryptoVaultRSA.encrypt(key.publicKeyBytes, data)
-        val decrypted = String(cryptoVaultRSA.decrypt(key.privateKeyBytes, encrypted))
-        val signature = cryptoVaultRSA.sign(key.privateKeyBytes, data)
+    fun runEncryptDecrypt(): ExampleResult = scenario("RSA-OAEP encrypt and decrypt") {
+        val key = oaep.generateKey()
+        val payload = oaep.encrypt(key.publicKeyBytes, message.toByteArray(), aad)
         listOf(
-            ResultLine("plain text", plainText),
-            ResultLine("private key", key.privateKeyBytes.base64()),
+            ResultLine("message", message),
             ResultLine("public key", key.publicKeyBytes.base64()),
-            ResultLine("encrypted text", encrypted.base64()),
-            ResultLine("decrypted text", decrypted),
-            ResultLine("signature", signature.base64()),
-            ResultLine("signature verified", cryptoVaultRSA.verify(key.publicKeyBytes, data, signature).toString()),
-            ResultLine("round-trip success", (plainText == decrypted).toString()),
+            ResultLine("payload (version | wrapped key | AES payload)", payload.base64()),
+            ResultLine("payload size", "${payload.size} bytes"),
+            ResultLine("decrypted", String(oaep.decrypt(key.privateKeyBytes, payload, aad))),
         )
     }
 
-    fun runKeystoreEncryptDecrypt(): ExampleResult = scenario("RSA encrypt/decrypt via Android Keystore") {
-        cryptoVaultRSAAndroidKeyStore.generateKey(keystoreAlias)
-        val encrypted = cryptoVaultRSAAndroidKeyStore.encrypt(keystoreAlias, plainText.toByteArray())
-        val decrypted = String(cryptoVaultRSAAndroidKeyStore.decrypt(keystoreAlias, encrypted))
+    fun runSignVerify(): ExampleResult = scenario("RSA-PSS sign and verify") {
+        val data = message.toByteArray()
+        val key = pss.generateKey()
+        val signature = pss.sign(key.privateKeyBytes, context, data)
         listOf(
-            ResultLine("keystore alias", keystoreAlias),
-            ResultLine("plain text", plainText),
-            ResultLine("encrypted text", encrypted.base64()),
-            ResultLine("decrypted text", decrypted),
-            ResultLine("round-trip success", (plainText == decrypted).toString()),
-        )
-    }
-
-    fun runKeystoreSignVerify(): ExampleResult = scenario("RSA sign/verify via Android Keystore") {
-        val data = plainText.toByteArray()
-        if (!cryptoVaultRSAAndroidKeyStore.isKeyExist(keystoreAlias)) {
-            cryptoVaultRSAAndroidKeyStore.generateKey(keystoreAlias)
-        }
-        val signature = cryptoVaultRSAAndroidKeyStore.sign(keystoreAlias, data)
-        listOf(
-            ResultLine("keystore alias", keystoreAlias),
-            ResultLine("plain text", plainText),
-            ResultLine("signature", signature.base64()),
+            ResultLine("message", message),
+            ResultLine("public key", key.publicKeyBytes.base64()),
+            ResultLine("signature (${signature.size} bytes)", signature.base64()),
+            ResultLine("signature verified", pss.verify(key.publicKeyBytes, context, data, signature).toString()),
             ResultLine(
-                "signature verified",
-                cryptoVaultRSAAndroidKeyStore.verify(keystoreAlias, data, signature).toString(),
+                "changed data",
+                pss.verify(key.publicKeyBytes, context, "Transfer 99 to account 42".toByteArray(), signature).toString(),
+            ),
+            ResultLine(
+                "other context",
+                pss.verify(key.publicKeyBytes, "other".toByteArray(), data, signature).toString(),
             ),
         )
     }
+
+    fun runKeystoreEncryptDecrypt(appContext: Context): ExampleResult =
+        scenario("RSA-OAEP decrypt with an Android Keystore key") {
+            val alias = "example_rsa_oaep"
+            if (oaepKeyStore.isKeyExist(alias)) oaepKeyStore.deleteKey(alias)
+            val protection = KeyProtection(strongBoxBacked = keyManager.isStrongBoxSupported(appContext))
+            val publicKey = oaepKeyStore.generateKey(alias, RSAKeyOptions(protection = protection))
+            val info = oaepKeyStore.getKeyInfo(alias)
+            val payload = oaep.encrypt(publicKey, message.toByteArray(), aad)
+            listOf(
+                ResultLine("message", message),
+                ResultLine("alias", alias),
+                ResultLine("key size", "${info.keySize} bits"),
+                ResultLine("protection level", info.protectionLevel.name),
+                ResultLine("public key", publicKey.base64()),
+                ResultLine("encrypted by software vault", payload.base64()),
+                ResultLine("decrypted by Keystore key", String(oaepKeyStore.decrypt(alias, payload, aad))),
+            )
+        }
+
+    fun runKeystoreSignVerify(appContext: Context): ExampleResult =
+        scenario("RSA-PSS sign with an Android Keystore key") {
+            val alias = "example_rsa_pss"
+            val data = message.toByteArray()
+            if (pssKeyStore.isKeyExist(alias)) pssKeyStore.deleteKey(alias)
+            val protection = KeyProtection(strongBoxBacked = keyManager.isStrongBoxSupported(appContext))
+            val publicKey = pssKeyStore.generateKey(alias, RSAKeyOptions(protection = protection))
+            val info = pssKeyStore.getKeyInfo(alias)
+            val signature = pssKeyStore.sign(alias, context, data)
+            listOf(
+                ResultLine("message", message),
+                ResultLine("alias", alias),
+                ResultLine("key size", "${info.keySize} bits"),
+                ResultLine("protection level", info.protectionLevel.name),
+                ResultLine("public key", publicKey.base64()),
+                ResultLine("signature (${signature.size} bytes)", signature.base64()),
+                ResultLine("verified by Keystore key", pssKeyStore.verify(alias, context, data, signature).toString()),
+                ResultLine("verified by software vault", pss.verify(publicKey, context, data, signature).toString()),
+            )
+        }
 }
