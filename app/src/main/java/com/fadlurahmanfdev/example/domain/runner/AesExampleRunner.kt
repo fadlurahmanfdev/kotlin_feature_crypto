@@ -5,7 +5,6 @@ import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAESAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
-import com.fadlurahmanfdev.example.domain.contract.ExampleContract
 
 class AesExampleRunner(
     private val cryptoVaultAES: CryptoVaultAES = CryptoVaultAES.create(),
@@ -14,8 +13,8 @@ class AesExampleRunner(
 ) {
     private val plainText = "Passw0rd!"
 
-    // Says what the message is for. Both sides must use the same bytes.
-    private val aad = ExampleContract.aad("com.fadlurahmanfdev.example/v1/aes-demo", "note-1")
+    // Optional. Any bytes that both sides agree on. A best-practice layout is in AesBestPracticeRunner.
+    private val aad = "aes-demo/note-1".toByteArray()
 
     fun runKeystore(): ExampleResult = scenario("AES-256-GCM via Android Keystore") {
         val alias = "example_aes_gcm"
@@ -49,15 +48,13 @@ class AesExampleRunner(
     fun runPayloadLayout(): ExampleResult = scenario("Payload layout") {
         val key = cryptoVaultAES.generateKey()
         val payload = cryptoVaultAES.encrypt(key, plainText.toByteArray(), aad)
-        val nonceEnd = VERSION_BYTES + NONCE_BYTES
         val tagStart = payload.size - TAG_BYTES
         listOf(
-            ResultLine("payload length", "${payload.size} bytes = $VERSION_BYTES + $NONCE_BYTES + " +
-                "${tagStart - nonceEnd} + $TAG_BYTES"),
-            ResultLine("version", payload[0].toString()),
-            ResultLine("nonce (12 bytes)", payload.copyOfRange(VERSION_BYTES, nonceEnd).base64()),
-            ResultLine("cipher text", payload.copyOfRange(nonceEnd, tagStart).base64()),
+            ResultLine("payload length", "${payload.size} bytes = $NONCE_BYTES + ${tagStart - NONCE_BYTES} + $TAG_BYTES"),
+            ResultLine("nonce (12 bytes)", payload.copyOfRange(0, NONCE_BYTES).base64()),
+            ResultLine("cipher text", payload.copyOfRange(NONCE_BYTES, tagStart).base64()),
             ResultLine("tag (16 bytes)", payload.copyOfRange(tagStart, payload.size).base64()),
+            ResultLine("version and key ID", "none: add your own in front, see the best practice example"),
             ResultLine(
                 "second payload, same input",
                 cryptoVaultAES.encrypt(key, plainText.toByteArray(), aad).base64(),
@@ -87,7 +84,6 @@ class AesExampleRunner(
         }
 
     private companion object {
-        const val VERSION_BYTES = 1
         const val NONCE_BYTES = 12
         const val TAG_BYTES = 16
     }
