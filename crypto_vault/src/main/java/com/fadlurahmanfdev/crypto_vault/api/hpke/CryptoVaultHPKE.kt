@@ -21,20 +21,33 @@ import com.fadlurahmanfdev.crypto_vault.model.HPKESuite
  * this message, and the tag is 16 bytes. The cipher text is as long as the plain text. A recipient outside
  * this library can open it with any RFC 9180 library in base mode, with the same suite and `info`.
  *
- * Rules to follow:
- * - HPKE in base mode does not prove who sent a message. Sign it, for example with Ed25519, if the
- *   recipient must know.
- * - HPKE does not stop replay. Put a challenge or a message ID in `infoBytes` and check it on the recipient
- *   side, and accept a challenge only once.
- * - Use a different `infoBytes` for every flow, so a payload made for one flow cannot be opened in another.
- * - Make a new key pair for each challenge when you can, and delete the private key when you are done. HPKE
- *   is not forward secret against someone who gets the recipient private key later.
- * - The length of the plain text can be seen from the payload. Pad it when the length is sensitive.
- * - Wipe your own private key bytes and plain text with `fill(0)` when you are done. The copy that Tink
- *   keeps for one call cannot be cleared.
- * - Do not log keys, plain text or payloads.
+ * What this class does (flow):
+ * - Runs HPKE base mode with the suite you choose, and never switches suite by itself.
+ * - Makes a fresh ephemeral key for every [encrypt].
+ * - Checks the size of every key, rejects an X25519 public key of small order, and checks that the two keys of
+ *   a pair belong together.
+ * - Passes `infoBytes` to HPKE as they are. It has no `aad` input on purpose: RFC 9180, section 8.1, says an
+ *   implementation that only has single-shot calls should let the application use `info` for its context.
+ * - Refuses a plain text over 16 MiB.
+ * - Gives the same `INTEGRITY_CHECK_FAILED` for every payload it cannot open, and never returns part of the
+ *   plain text.
+ * - Throws `ALGORITHM_NOT_SUPPORTED` when the device cannot run the suite.
  *
- * Methods that take a suite throw `ALGORITHM_NOT_SUPPORTED` when the device cannot run it.
+ * Your app decides (contract):
+ * - What `infoBytes` holds: a label for the flow, an identifier, a challenge. It is authenticated, not
+ *   encrypted. A different value for every flow is the safe use. RFC 9180, section 7.2.1, recommends 64 bytes or
+ *   less so that every implementation accepts it: put a hash of long context into `info`.
+ * - Who sent the message. HPKE in base mode does not prove it. Sign the message, for example with Ed25519, if
+ *   the recipient must know.
+ * - Replay. Put a challenge or a message ID in `infoBytes`, check it on the recipient side, and accept a
+ *   challenge only once.
+ * - The lifetime of the recipient key. Make a new key pair for each challenge when you can, and delete the
+ *   private key when you are done. HPKE is not forward secret against someone who gets the recipient private key
+ *   later.
+ * - Padding. The length of the plain text can be seen from the payload. Pad it when the length is sensitive.
+ * - Which suite each side uses, and how the suite is announced.
+ * - Wiping your own private key bytes and plain text with `fill(0)`, and not logging keys, plain text or
+ *   payloads. The copy that Tink keeps for one call cannot be cleared.
  */
 class CryptoVaultHPKE private constructor() {
     companion object {

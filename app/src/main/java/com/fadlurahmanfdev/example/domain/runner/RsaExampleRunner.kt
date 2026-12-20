@@ -12,6 +12,10 @@ import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
 
+/**
+ * Flow only: the raw Crypto Vault calls, with no contract. What the bytes mean (labels, versions, key IDs,
+ * layouts) is the app's choice: see the best-practice example of this algorithm.
+ */
 class RsaExampleRunner(
     private val oaep: CryptoVaultRSAOAEP = CryptoVaultRSAOAEP.create(),
     private val oaepKeyStore: CryptoVaultRSAOAEPAndroidKeyStore = CryptoVaultRSAOAEPAndroidKeyStore.create(),

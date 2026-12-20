@@ -18,22 +18,26 @@ import javax.crypto.KeyAgreement
  * - Public key: X.509 SubjectPublicKeyInfo DER, 91 bytes. Only P-256 is accepted.
  * - Private key: PKCS#8 DER.
  *
- * The key is derived with HKDF-SHA256 (RFC 5869) from the shared secret, with the `saltBytes` and `infoBytes`
- * you pass, and nothing else is added. What `infoBytes` holds (a label for the flow, both public keys in a
- * fixed order, a role, a purpose) is the contract between you and the peer, and it is yours to define. Both
- * sides must pass the same bytes, or they derive different keys.
+ * What this class does (flow):
+ * - Agrees on a secret with the peer, derives a 32-byte key with HKDF-SHA256 (RFC 5869) and returns only the
+ *   key. The raw shared secret is never returned.
+ * - Uses the `saltBytes` and `infoBytes` you pass as they are, and adds nothing. An empty salt means 32 zero
+ *   bytes, as RFC 5869 says.
+ * - Checks the peer public key (curve, encoding, on the curve) and that your public key belongs to your private
+ *   key.
  *
- * Rules to follow:
- * - Agreement does not tell you who the other side is. Get the peer's public key from a source you trust, or
+ * Your app decides (contract):
+ * - What `infoBytes` and `saltBytes` hold: a label for the flow, both public keys in a fixed order (initiator
+ *   first, never sorted by value), a role, a purpose. Both sides must pass the same bytes, or they derive
+ *   different keys. Use a different `infoBytes` for every key you derive, for example one for each direction.
+ * - Who the other side is. Agreement does not tell you. Get the peer's public key from a source you trust, or
  *   verify a signature on it, and authenticate the sender separately, for example with [CryptoVaultECDSA].
- * - The sender makes a new key pair for every exchange with [generateKey] and drops it after the agreement.
- * - Use one key pair for key agreement only. Do not use it for signing.
- * - Use a different `infoBytes` for every key you derive, for example one for each direction, and put both
- *   public keys in it in a fixed order (initiator first, never sorted by value). This library does not do it
- *   for you.
- * - Use each derived key for one purpose, and change it after a message count and a lifetime that you set.
- * - Wipe your own private key bytes and the derived key with `fill(0)` when you are done. The JCA key object
- *   that this class makes for one call cannot be cleared.
+ * - The lifetime of key pairs. The sender makes a new key pair for every exchange with [generateKey] and drops it
+ *   after the agreement.
+ * - Key use. Use one key pair for key agreement only, not for signing. Use each derived key for one purpose, and
+ *   change it after a message count and a lifetime that you set.
+ * - Wiping your own private key bytes and the derived key with `fill(0)`. The JCA key object that this class
+ *   makes for one call cannot be cleared.
  */
 class CryptoVaultECDH private constructor() {
     companion object {

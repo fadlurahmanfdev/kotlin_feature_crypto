@@ -15,19 +15,19 @@ class HPKEExampleActivity : AlgorithmExampleActivity() {
     override val features: List<FeatureModel> = listOf(
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_hpke,
-            title = "Encrypt with X25519",
+            title = "Flow: Encrypt with X25519",
             desc = "RFC 9180 HPKE to a recipient's public key. Works on every supported version.",
             enum = "HPKE_X25519",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_hpke,
-            title = "Bound to a request",
+            title = "Flow: Bound to a request",
             desc = "The challenge and user are part of info. Another request, a changed byte or another key fails.",
             enum = "HPKE_BOUND_TO_REQUEST",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_hpke,
-            title = "Encrypt with X-Wing",
+            title = "Flow: Encrypt with X-Wing",
             desc = "Post-quantum hybrid. Android 17, or Android 12+ with SDK extension 22.",
             enum = "HPKE_X_WING",
         ),

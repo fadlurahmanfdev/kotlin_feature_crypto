@@ -7,6 +7,10 @@ import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKey
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
 
+/**
+ * Flow only: the raw Crypto Vault calls, with no contract. What the bytes mean (labels, versions, key IDs,
+ * layouts) is the app's choice: see the best-practice example of this algorithm.
+ */
 class Ed25519ExampleRunner(
     private val cryptoVaultED25519: CryptoVaultED25519 = CryptoVaultED25519.create(),
     private val ed25519KeyStore: CryptoVaultED25519AndroidKeyStore =

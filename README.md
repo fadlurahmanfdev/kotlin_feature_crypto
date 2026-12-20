@@ -90,23 +90,41 @@ Methods that need a newer Android are marked with `@RequiresApi`. Lint reports a
 | `CryptoVaultED25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` | 13 (API 33) |
 | `CryptoVaultECDHAndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 12 (API 31) |
 
-Every Keystore vault also has `isKeyExist` and `deleteKey`. For `CryptoVaultAESAndroidKeyStore`, `CryptoVaultRSAOAEPAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultECDHAndroidKeyStore` and `CryptoVaultED25519AndroidKeyStore`, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken. For the other Keystore vaults, `generateKey` replaces any key already stored under the alias.
+Every Keystore vault also has `isKeyExist` and `deleteKey`. In every Keystore vault, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken, so a key is never replaced by mistake. Call `deleteKey` first when you want to replace one.
 
 ## What the library does, and what your app does
 
-Crypto Vault does the cryptography and nothing else. It runs the algorithm with the settings the standard fixes, keeps keys safe, and refuses input that is not safe. It signs, encrypts and derives **exactly the bytes you give it**. It adds no label, version, header or field of its own.
+Crypto Vault owns the **flow**. Your app owns the **contract**.
 
-Everything else is a contract between your app and the other side, and it is yours to define:
+- **Flow (the library):** the steps the algorithm needs. It fixes the suite and the parameters, makes the nonce, checks keys and input, and gives one error for every failure. It signs, encrypts and derives **exactly the bytes you give it**. It adds no label, version, header or field of its own.
+- **Contract (your app):** what the bytes mean. This can be different in every app, and the library works the same for all of them.
 
 | Your app decides | Where you put it |
 |---|---|
 | What a signature covers: a label for the flow, a key ID, an identifier, a challenge or message ID, a time, the content | The bytes you pass to `sign` and `verify` |
+| How a signature travels: raw `r\|s` or DER for ECDSA | Your own code around the signature |
 | What a derived key is for: a label, both public keys in a fixed order, the role, the purpose | `infoBytes` and `saltBytes` of `deriveAESKey` |
 | What an encrypted message is tied to: a flow label, a record ID, a key ID | `aadBytes` (AES) and `infoBytes` (HPKE) |
 | How a payload is packed: a version, a key ID, a wrapped key next to its AES payload | Your own code around the bytes the library returns |
 | Replay, expiry, how public keys are registered, who may do what | Your app and your server |
 
-Build the bytes the same way on both sides. Put a length in front of every field that can change in size, because joining bare fields can give two different messages the same bytes. Use a different label for each flow, so that a signature or a payload made for one flow cannot be used in another. The sample app shows one way to do it, following the best practice of each algorithm: each algorithm screen has a raw call and a "Best practice" example. The contract code is in `app/.../domain/contract` and the checks of the other side (a stand-in for your server) are in `domain/recipient`. They are examples. Your own layout can be different, as long as both sides build the same bytes. In the examples below, `buildSignedMessage` and `buildKdfInfo` stand for your own code of that kind.
+Build the bytes the same way on both sides. Put a length in front of every field that can change in size, because joining bare fields can give two different messages the same bytes. Use a different label for each flow, so that a signature or a payload made for one flow cannot be used in another.
+
+The sample app shows one contract for each algorithm. Each algorithm screen has rows that start with **Flow:** (the raw library call) and rows that start with **Best practice:** (the same call inside a contract). The contract code is in `app/.../domain/contract` and the checks of the other side (a stand-in for your server) are in `domain/recipient`. They are examples. Copy them, change them, or write your own, as long as both sides build the same bytes. In the examples below, `buildSignedMessage` and `buildKdfInfo` stand for your own code of that kind.
+
+### The other side
+
+Any server or app can work with the bytes the library gives, with a standard library and the same settings.
+
+| Algorithm | What the library fixes | The other side, for example in Java |
+|---|---|---|
+| AES | AES-256-GCM, 12-byte nonce, 16-byte tag, payload `nonce \| cipher text \| tag` | `Cipher.getInstance("AES/GCM/NoPadding")` with `GCMParameterSpec(128, nonce)` and `updateAAD(aad)`. Java reads and writes `cipher text \| tag` |
+| HPKE | RFC 9180 base mode, HKDF-SHA256, AES-256-GCM, payload `enc \| cipher text \| tag`, context in `info` only, empty `aad` | Any RFC 9180 library in base mode, with the same suite, the same `info` and an empty `aad` |
+| Ed25519 | RFC 8032, raw 32-byte keys, 64-byte signature | `Signature.getInstance("Ed25519")` (Java 15 and newer), or BouncyCastle |
+| ECDSA | P-256, SHA-256, X.509 public key, raw `r \| s` signature (64 bytes) | `Signature.getInstance("SHA256withECDSAinP1363Format")` (Java 9 and newer) reads the raw form. `SHA256withECDSA` reads DER: [convert in your app](#ecdsa-p-256) |
+| RSA-OAEP | OAEP SHA-256, MGF1 SHA-1, empty label | See [RSA](#rsa) |
+| RSA-PSS | PSS SHA-256, MGF1 SHA-256, 32-byte salt | See [RSA](#rsa) |
+| ECDH | P-256 agreement, then HKDF-SHA256 with your `saltBytes` and `infoBytes` | `KeyAgreement.getInstance("ECDH")`, then your own HKDF-SHA256 over the secret. See [ECDH](#ecdh-p-256) |
 
 ## Key and data formats
 
@@ -284,7 +302,7 @@ val pair = ecdsa.generateKey()
 val sig = ecdsa.sign(pair.privateKeyBytes, signed)
 ```
 
-The library signs exactly the bytes you pass. It hashes them once with SHA-256. The signature is raw `r` then `s`, each 32 bytes big-endian, 64 bytes in all. A server verifies the same bytes with any ECDSA P-256 SHA-256 verifier, and converts the signature to DER if its library needs DER.
+The library signs exactly the bytes you pass. It hashes them once with SHA-256. The signature is raw `r` then `s`, each 32 bytes big-endian, 64 bytes in all. A server verifies the same bytes with any ECDSA P-256 SHA-256 verifier. Both forms are standard, and your protocol picks one: JWS (`ES256`) uses raw `r` then `s`, while X.509, OpenSSL, Java `Signature` and WebAuthn use ASN.1 DER. The library gives and takes the raw form only. If the other side needs DER, convert it in your app, and be strict: accept only the one shortest DER form. The sample app has a converter (`EcdsaDerContract`) and a "Best practice: DER signature for a server" example.
 
 - What `data` holds (a label for the flow, a key ID, an identifier, a challenge or message ID, a time, the content) is your contract. Use a different label for each flow, and put a length in front of each field that can change in size. A signature made for one set of bytes does not verify for another.
 - `verify` returns `false` for every bad signature and does not say why. It throws `INVALID_KEY` when the public key is not a valid P-256 key.
@@ -463,6 +481,8 @@ Every method has a `suite` argument. The default is `HPKESuite.X25519`.
 - A new ephemeral key is made inside every `encrypt` call. You never handle it.
 - The recipient's private key is bytes, so store it encrypted. Android Keystore keys cannot be used with HPKE.
 - `infoBytes` is your contract. It may be empty, but sender and recipient must use the same bytes and the same suite, and a different `infoBytes` for each flow is the safe use.
+- `infoBytes` is the one place for context. There is no separate `aad`, because [RFC 9180, section 8.1](https://www.rfc-editor.org/rfc/rfc9180#section-8.1) says that an API with only single-shot calls should use `info` for it. The payload is sealed with an empty `aad`.
+- [RFC 9180, section 7.2.1](https://www.rfc-editor.org/rfc/rfc9180#section-7.2.1) recommends 64 bytes or less for `info`, so that every implementation accepts it. If your context is longer (a label, an identifier and a challenge can be), put a hash of it in `info`, as the sample app does.
 - A payload is `enc | cipher text | tag`. `enc` is the sender's ephemeral public key (32 bytes for X25519), the tag is 16 bytes, and the cipher text is as long as the plain text. Any RFC 9180 library in base mode can open it with the same suite and `info`.
 - Plain text can be at most 16 MiB.
 - `decrypt` gives `INTEGRITY_CHECK_FAILED` with the same message for every payload it cannot open: too short, changed, made for another key, or made with another `info`.
@@ -695,7 +715,7 @@ This release is not source compatible.
 
 ## ProGuard / R8
 
-No extra rules are needed. The library ships no keep rules because it uses no reflection.
+No rules are needed in your app. The library ships one rule file (`consumer-rules.pro`) that your build picks up by itself. It only silences a warning: Tink refers to the HPKE classes of Android 17, and an app built with an older `compileSdk` does not have them, so R8 would stop with "Missing classes". The library uses no reflection and needs no keep rules.
 
 ## License
 

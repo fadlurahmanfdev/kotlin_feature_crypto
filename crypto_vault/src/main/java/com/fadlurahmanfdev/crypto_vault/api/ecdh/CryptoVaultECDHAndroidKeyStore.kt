@@ -16,14 +16,23 @@ import javax.crypto.KeyAgreement
 
 /**
  * ECDH key agreement on NIST P-256 with a private key that never leaves Android Keystore, then HKDF-SHA256.
- * Needs Android 12 (API 31). Older versions throw `ALGORITHM_NOT_SUPPORTED`; use [CryptoVaultECDH] there with
- * a short-lived key. The key derivation and the rules are the same as in [CryptoVaultECDH]: read them there.
- * The `infoBytes` and `saltBytes` you pass are used as they are.
+ * Use this class when the device is the long-lived side of the exchange. The key derivation is the same as in
+ * [CryptoVaultECDH]. The `infoBytes` and `saltBytes` you pass are used as they are.
  *
- * Use this class when the device is the long-lived side of the exchange. A key made here can only agree on
- * secrets. Do not use the same alias for signing: use `CryptoVaultECDSAAndroidKeyStore` with another alias.
- * Keystore does not derive keys, so the raw secret is in app memory for a moment. It is wiped at once.
- * Keystore keys do not survive an app reinstall or a device restore, and a key can be invalidated.
+ * What this class does (flow):
+ * - Needs Android 12 (API 31). Older versions throw `ALGORITHM_NOT_SUPPORTED`: use [CryptoVaultECDH] there with
+ *   a short-lived key.
+ * - Makes a key that can only agree on secrets. Use `CryptoVaultECDSAAndroidKeyStore` with another alias for
+ *   signing.
+ * - Derives the key in app memory, because Keystore does not derive keys. The raw secret is wiped at once.
+ * - Refuses an alias that is taken in [generateKey]. Tells where a key lives with [getKeyInfo].
+ *
+ * Your app decides (contract):
+ * - What `infoBytes` and `saltBytes` hold, who the peer is, and how long a derived key lives. Read
+ *   [CryptoVaultECDH] for the details.
+ * - Which key protection your policy accepts. Send [getKeyInfo] with the public key when you register the key.
+ * - What happens when the key is gone. Keystore keys do not survive an app reinstall or a device restore, and a
+ *   key can be invalidated.
  */
 class CryptoVaultECDHAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {

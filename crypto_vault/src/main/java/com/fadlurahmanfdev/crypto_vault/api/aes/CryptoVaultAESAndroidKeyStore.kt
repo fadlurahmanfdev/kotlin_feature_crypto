@@ -14,14 +14,23 @@ import javax.crypto.KeyGenerator
  * AES-256-GCM with keys that never leave Android Keystore. The payload is the same as in [CryptoVaultAES]:
  * `| nonce (12) | cipher text | tag (16) |`.
  *
- * Rules to follow:
- * - Use one alias for one purpose only.
- * - Keystore keys do not survive an app reinstall or a device restore, and a key can be invalidated (for
- *   example when the screen lock is removed). Never keep data encrypted by this class as the only copy.
- * - Keystore does not count messages. A random 96-bit nonce is safe for about 2^32 messages per key, so
- *   count your messages and generate a new key before that.
- * - One message holds at most 16 MiB. Split bigger data into chunks, and put the chunk index and a
- *   "last chunk" flag into the `aadBytes` of each chunk.
+ * What this class does (flow):
+ * - Uses AES-256-GCM with a 12-byte nonce and a 16-byte tag. Keystore makes the nonce and never takes one from you.
+ * - Keeps the key inside Keystore. [generateKey] refuses an alias that is taken, so a key is not lost by mistake.
+ * - Authenticates the `aadBytes` you pass, as they are. It adds no version, key ID or label.
+ * - Refuses a plain text over 16 MiB.
+ * - Gives the same `INTEGRITY_CHECK_FAILED` for every payload it cannot open. Problems with the key itself, such
+ *   as `KEY_NOT_FOUND` or `USER_NOT_AUTHENTICATED`, keep their own code.
+ *
+ * Your app decides (contract):
+ * - What `aadBytes` holds and how the payload is packed. Read [CryptoVaultAES] for the details.
+ * - How many messages one key may protect. Keystore does not count messages. A random 96-bit nonce is safe for
+ *   about 2^32 messages per key, so count your messages and generate a new key before that.
+ * - How big data is split. Put the chunk index and a "last chunk" flag into the `aadBytes` of each chunk.
+ * - Which alias is used for which purpose. Use one alias for one purpose only.
+ * - What happens when the key is gone. Keystore keys do not survive an app reinstall or a device restore, and a
+ *   key can be invalidated (for example when the screen lock is removed). Never keep data encrypted by this class
+ *   as the only copy.
  */
 class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {

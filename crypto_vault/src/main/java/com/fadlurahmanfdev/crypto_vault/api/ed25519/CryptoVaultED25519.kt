@@ -14,23 +14,27 @@ import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
  * - Public key: 32 raw bytes.
  * - Signature: 64 bytes.
  *
- * This class signs exactly the bytes you pass, and adds nothing to them. What those bytes hold (a label for the
- * flow, a key ID, an identifier, a challenge, a timestamp, the content) is the contract between you and the
- * verifier, and it is yours to define. Any standard Ed25519 verifier can check the signature over the
- * same bytes.
+ * What this class does (flow):
+ * - Signs exactly the bytes you pass and adds nothing to them. Any standard Ed25519 verifier can check the
+ *   signature over the same bytes.
+ * - Signs the same way every time: the same key and data give the same bytes, and no random value can be set.
+ * - Checks the size of the keys and the signature, rejects a signature whose `S` half is not smaller than the
+ *   group order or whose `R` half is a small-order point, and rejects a public key that is not a canonical point
+ *   or has small order.
+ * - Refuses data over 16 MiB.
  *
- * Rules to follow:
- * - Use one key for one purpose only. Do not use a signing key for key agreement, and do not turn it into an
- *   key agreement key.
- * - Get the public key of the signer from a source you trust, such as a registration that proves the signer
- *   holds the private key. Never take the key from the message you are verifying.
- * - A signature does not hide the data, and does not stop replay. Put a challenge or a message ID in the
- *   signed bytes, and check it.
- * - Bind the purpose into the signed bytes (a label per flow, the key ID, the identifier), so a signature for
- *   one flow cannot be used in another. This library does not do it for you.
- * - Never use signature bytes as an ID. Use the challenge or the message ID.
- * - Wipe your own private key bytes with `fill(0)` when you are done. The copy that the signer keeps for one
- *   call cannot be cleared.
+ * Your app decides (contract):
+ * - What the signed bytes hold: a label for the flow, a key ID, an identifier, a challenge or message ID, a
+ *   timestamp and the content. Bind the purpose into them, so a signature for one flow cannot be used in
+ *   another.
+ * - Where the public key of the signer comes from. Use a source you trust, such as a registration that proves
+ *   the signer holds the private key. Never take the key from the message you are verifying.
+ * - Replay. A signature does not stop it. Put a challenge or a message ID in the signed bytes, and check it.
+ * - What to do with data over 16 MiB: sign a hash of it.
+ * - Key use. Use one key for one purpose only, and do not use a signing key for key agreement.
+ * - Never using signature bytes as an ID. Use the challenge or the message ID.
+ * - Wiping your own private key bytes with `fill(0)`. The copy that the signer keeps for one call cannot be
+ *   cleared.
  */
 class CryptoVaultED25519 private constructor() {
     companion object {

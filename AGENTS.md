@@ -70,9 +70,32 @@ Before you finish a change, `ktlintCheck`, `detekt` and the unit tests must pass
 - Style: ktlint (120 columns, see `.editorconfig`) and detekt (`config/detekt/detekt.yml`).
 - Do not change the library version (`crypto_vault/build.gradle.kts`, README) unless the user asks.
 
+## Flow or best practice?
+
+The library owns the flow. Each app owns its contract. Any app, in any language, must be able to use the library.
+
+| | Flow (library) | Contract and best practice (app) |
+|---|---|---|
+| What | The steps the algorithm needs: fixed suite, parameters, nonce, key and input checks, one error for every failure | What the bytes mean: labels, versions, key IDs, field layouts, `aad`, `info`, salt, signed message, wire encoding |
+| Where | `crypto_vault`, and the KDoc part "What this class does" | `app/.../domain/contract` and `domain/recipient`, and the KDoc part "Your app decides" |
+
+Sort a new rule with these questions, in order:
+
+1. Could a server that knows only the standard open or verify these bytes, with a standard library? If not, it is
+   contract. Keep it out of the library.
+2. Does the algorithm need it to be safe or correct (a key check, a fresh nonce, a length check)? Then it is flow.
+3. Is it a choice between standard forms that a protocol makes (raw or DER signature, which context bytes to bind)?
+   Then it is contract. The library keeps one fixed form and documents it. The sample app shows the other form.
+4. Is it a limit of the platform (Keystore signs at most 16 KiB)? Then it is flow. Document it.
+
+The library never adds a label, a version, a header or a field of its own, and never builds `aad`, `info`, salt or
+signed bytes. The sample app shows one contract per algorithm. Labels in the sample app say "Flow:" for a raw library
+call and "Best practice:" for a call wrapped in the sample contract.
+
 ## Documentation
 
-- Every public class, function and model needs KDoc.
+- Every public class, function and model needs KDoc. Split a class doc into "What this class does" (flow) and
+  "Your app decides" (contract).
 - `DEVELOPMENT.md` is for the maintainer: build and test commands, `secure.properties` setup, the dependency scan,
   code scanning, CI troubleshooting and the sample app. Keep this kind of content out of `README.md`.
 - `README.md` is the documentation for users of the library only.

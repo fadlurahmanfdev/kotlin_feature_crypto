@@ -11,15 +11,28 @@ import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
 import java.security.interfaces.RSAPublicKey
 
 /**
- * RSA-OAEP key unwrapping with a private key that never leaves Android Keystore. Works on every supported
- * Android version. The scheme and the rules are the same as in [CryptoVaultRSAOAEP]: read them there. Bytes
- * from [CryptoVaultRSAOAEP.wrapKey] or from any other RSA-OAEP sender with the same parameters can be
- * unwrapped here, and the other way round. This class wraps and unwraps a secret and adds nothing to it.
+ * RSA-OAEP key unwrapping with a private key that never leaves Android Keystore. Bytes from
+ * [CryptoVaultRSAOAEP.wrapKey] or from any other RSA-OAEP sender with the same parameters can be unwrapped
+ * here, and the other way round. The scheme is the same as in [CryptoVaultRSAOAEP].
  *
- * A key made here can only decrypt with OAEP. Do not use the same alias to sign: use
- * [CryptoVaultRSAPSSAndroidKeyStore] with another alias. Keystore keys do not survive an app reinstall or a
- * device restore, and a key can be invalidated (for example when the screen lock is removed). Never keep data
- * that this key protects as the only copy, and plan how to register a new public key.
+ * What this class does (flow):
+ * - Works on every supported Android version.
+ * - Makes a key that can only decrypt with OAEP. Use [CryptoVaultRSAPSSAndroidKeyStore] with another alias to
+ *   sign.
+ * - Wraps and unwraps a secret and adds nothing to it. [wrapKey] uses only the public key, so it never asks the
+ *   user to authenticate.
+ * - Makes the key with [RSAKeyOptions.keySize] first, and with [RSAKeyOptions.fallbackKeySize] when the device
+ *   cannot. [getKeyInfo] tells the real size.
+ * - Refuses an alias that is taken in [generateKey].
+ *
+ * Your app decides (contract):
+ * - How the wrapped key and the AES payload are packed, what you bind into the AES `aadBytes`, and how the
+ *   recipient is trusted. Read [CryptoVaultRSAOAEP] for the details.
+ * - Whether a smaller fallback key is acceptable for a flow. Send the real size and the protection level with
+ *   the public key.
+ * - What happens when the key is gone. Keystore keys do not survive an app reinstall or a device restore, and a
+ *   key can be invalidated (for example when the screen lock is removed). Never keep data that this key
+ *   protects as the only copy, and plan how to register a new public key.
  */
 class CryptoVaultRSAOAEPAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {

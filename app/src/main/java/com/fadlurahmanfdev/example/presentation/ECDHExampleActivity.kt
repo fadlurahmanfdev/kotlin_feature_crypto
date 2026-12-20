@@ -17,13 +17,13 @@ class ECDHExampleActivity : AlgorithmExampleActivity() {
     override val features: List<FeatureModel> = listOf(
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_ec,
-            title = "ECDH key exchange",
+            title = "Flow: ECDH key exchange",
             desc = "Raw call: Alice and Bob derive the same AES key via ECDH and HKDF with an info you pass.",
             enum = "ECDH_KEY_EXCHANGE",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_ec,
-            title = "ECDH key exchange (Keystore)",
+            title = "Flow: ECDH key exchange (Keystore)",
             desc = "The device key stays in Android Keystore, then HKDF and AES-GCM. API 31+.",
             enum = "ECDH_KEY_EXCHANGE_VIA_KEYSTORE",
         ),

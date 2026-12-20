@@ -20,25 +20,25 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
     override val features: List<FeatureModel> = listOf(
         FeatureModel(
             featureIcon = R.drawable.ic_scenario_encrypt,
-            title = "Encrypt and decrypt (OAEP)",
+            title = "Flow: Encrypt and decrypt (OAEP)",
             desc = "Raw calls: wrap a fresh AES key with RSA-OAEP, encrypt with AES, and open the payload.",
             enum = "RSA_OAEP",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_rsa,
-            title = "Sign and verify (PSS)",
+            title = "Flow: Sign and verify (PSS)",
             desc = "Raw call: sign the bytes you pass with RSA-PSS, then check what a changed message does.",
             enum = "RSA_PSS",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_scenario_encrypt,
-            title = "Decrypt with Keystore key (OAEP)",
+            title = "Flow: Decrypt with Keystore key (OAEP)",
             desc = "Create a decryption key in Android Keystore and open a payload that the software vault made.",
             enum = "RSA_KEYSTORE_OAEP",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_rsa,
-            title = "Sign with Keystore key (PSS)",
+            title = "Flow: Sign with Keystore key (PSS)",
             desc = "Create a signing key in Android Keystore and verify its signature with both vaults.",
             enum = "RSA_KEYSTORE_PSS",
         ),

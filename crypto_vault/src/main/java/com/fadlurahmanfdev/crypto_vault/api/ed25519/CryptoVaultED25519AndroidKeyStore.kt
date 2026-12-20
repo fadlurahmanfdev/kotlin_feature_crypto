@@ -10,14 +10,26 @@ import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyOptions
 
 /**
- * Ed25519 signatures with private keys that never leave Android Keystore. Needs Android 13 (API 33): below
- * that every key operation throws `ALGORITHM_NOT_SUPPORTED`. StrongBox does not support Ed25519. The formats
- * and the rules are the same as in [CryptoVaultED25519]: read them there. A signature from this class can be
- * checked by [CryptoVaultED25519] and by any other Ed25519 verifier.
+ * Ed25519 signatures with private keys that never leave Android Keystore. A signature from this class can be
+ * checked by [CryptoVaultED25519] and by any other Ed25519 verifier. The formats are the same as in
+ * [CryptoVaultED25519].
  *
- * Many devices keep Ed25519 keys in software, not in secure hardware. Call [getKeyInfo] to see where a key
- * lives. Keystore keys do not survive an app reinstall or a device restore, and a key can be invalidated (for
- * example when the screen lock is removed). Plan how to register a new public key.
+ * What this class does (flow):
+ * - Needs Android 13 (API 33). Below that every key operation throws `ALGORITHM_NOT_SUPPORTED`.
+ * - Signs exactly the bytes you pass, at most 16 KiB in one call, which is the limit of Keystore.
+ * - Refuses an alias that is taken in [generateKey], and throws `STRONG_BOX_NOT_SUPPORTED` when StrongBox is
+ *   asked for, because StrongBox does not support Ed25519.
+ * - Tells where a key lives with [getKeyInfo]. Many devices keep Ed25519 keys in software, not in secure
+ *   hardware.
+ *
+ * Your app decides (contract):
+ * - What the signed bytes hold, where the public key of the signer comes from, and how to stop replay. Read
+ *   [CryptoVaultED25519] for the details.
+ * - What to sign when the data is over 16 KiB: sign a hash of it.
+ * - Which key protection your policy accepts. Send [getKeyInfo] with the public key when you register the key.
+ * - What happens when the key is gone. Keystore keys do not survive an app reinstall or a device restore, and a
+ *   key can be invalidated (for example when the screen lock is removed). Plan how to register a new public
+ *   key.
  */
 class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {
