@@ -12,9 +12,7 @@ import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
  *
  * RSA does not encrypt your data. It wraps a small secret: make a random 32-byte key with
  * `CryptoVaultAES.generateKey`, encrypt your data with `CryptoVaultAES`, and wrap that key here with
- * [wrapKey]. How you pack the wrapped key and the AES payload, and what you bind into the AES `aadBytes`
- * (a label for the flow, a key ID, an identifier), is the contract between you and the other side, and it is
- * yours to define. This class returns only the wrapped bytes, and adds nothing to them.
+ * [wrapKey].
  *
  * Scheme, written as Java names, for the other side: `RSA/ECB/OAEPWithSHA-256AndMGF1Padding` with
  * `OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)`. The MGF1 digest
@@ -26,16 +24,26 @@ import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
  *   `INVALID_KEY`.
  * - Private key: PKCS#8 DER.
  *
- * Rules to follow:
- * - Use one key for one purpose only. Do not sign with a key that decrypts: use [CryptoVaultRSAPSS].
- * - Get the public key of the recipient from a source you trust, such as a pinned key or an authenticated
- *   response. Never trust a key only because it arrived with the message.
- * - Wrap a fresh random key for every message. Never wrap one key twice for two messages.
- * - RSA does not give forward secrecy, does not say who sent the message, does not stop replay and does not
- *   hide the length. Rotate keys, and put a message ID in the `aadBytes` of the AES payload and reject
- *   repeats.
- * - Wipe your own private key bytes and the wrapped secret with `fill(0)` when you are done. The JCA key
- *   object that this class makes for one call cannot be cleared.
+ * What this class does (flow):
+ * - Wraps and unwraps with the one scheme above. It returns only the wrapped bytes and adds nothing to them.
+ * - Checks the key (encoding, 2048 to 4096 bits, exponent) and refuses a secret longer than the modulus size
+ *   minus 66 bytes.
+ * - Gives the same `INTEGRITY_CHECK_FAILED`, with the same message, for a wrong key, a changed byte and a wrong
+ *   length.
+ *
+ * Your app decides (contract):
+ * - How the wrapped key and the AES payload are packed, and what you bind into the AES `aadBytes` (a label for
+ *   the flow, a key ID, an identifier).
+ * - Where the public key of the recipient comes from. Use a source you trust, such as a pinned key or an
+ *   authenticated response. Never trust a key only because it arrived with the message.
+ * - A fresh random key for every message. Never wrap one key twice for two messages.
+ * - What RSA does not give: forward secrecy, the identity of the sender, replay protection and a hidden length.
+ *   Rotate keys, and put a message ID in the `aadBytes` of the AES payload and reject repeats.
+ * - What to do after a failed unwrap: do not use any data from it, do not tell the sender why it failed, and
+ *   rate-limit repeated failures.
+ * - Key use. Use one key for one purpose only. Do not sign with a key that decrypts: use [CryptoVaultRSAPSS].
+ * - Wiping your own private key bytes and the wrapped secret with `fill(0)`. The JCA key object that this class
+ *   makes for one call cannot be cleared.
  */
 class CryptoVaultRSAOAEP private constructor() {
     companion object {

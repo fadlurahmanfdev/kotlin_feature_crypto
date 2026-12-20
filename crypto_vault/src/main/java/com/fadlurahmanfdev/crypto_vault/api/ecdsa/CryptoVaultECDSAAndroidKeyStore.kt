@@ -9,15 +9,24 @@ import com.fadlurahmanfdev.crypto_vault.model.ECKeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 
 /**
- * ECDSA signatures on NIST P-256 with SHA-256, with private keys that never leave Android Keystore. Works on
- * every supported Android version. The formats and the rules are the same as in [CryptoVaultECDSA]: read
- * them there. A signature from this class can be checked by [CryptoVaultECDSA] and by any other P-256
- * verifier.
+ * ECDSA signatures on NIST P-256 with SHA-256, with private keys that never leave Android Keystore. A signature
+ * from this class can be checked by [CryptoVaultECDSA] and by any other P-256 verifier. The formats are the same
+ * as in [CryptoVaultECDSA], including the raw `r | s` signature.
  *
- * A key made here can only sign. Do not use the same alias for key agreement: use
- * `CryptoVaultECDHAndroidKeyStore` with another alias. Keystore keys do not survive an app reinstall or a
- * device restore, and a key can be invalidated (for example when the screen lock is removed). Plan how to
- * register a new public key.
+ * What this class does (flow):
+ * - Works on every supported Android version.
+ * - Makes a key that can only sign. Use `CryptoVaultECDHAndroidKeyStore` with another alias for key agreement.
+ * - Signs exactly the bytes you pass. Keystore makes the nonce.
+ * - Refuses an alias that is taken in [generateKey]. Tells where a key lives with [getKeyInfo].
+ *
+ * Your app decides (contract):
+ * - What the signed bytes hold, the wire form of the signature, where the public key of the signer comes from,
+ *   and how to stop replay. Read [CryptoVaultECDSA] for the details.
+ * - Which key protection your policy accepts. Send [getKeyInfo] with the public key when you register the key.
+ *   It is a claim. When the other side needs proof, use [ECKeyOptions.attestationChallenge].
+ * - What happens when the key is gone. Keystore keys do not survive an app reinstall or a device restore, and a
+ *   key can be invalidated (for example when the screen lock is removed). Plan how to register a new public
+ *   key.
  */
 class CryptoVaultECDSAAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {

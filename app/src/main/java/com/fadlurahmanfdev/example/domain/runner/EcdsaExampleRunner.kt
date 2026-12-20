@@ -9,6 +9,10 @@ import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
 
+/**
+ * Flow only: the raw Crypto Vault calls, with no contract. What the bytes mean (labels, versions, key IDs,
+ * layouts) is the app's choice: see the best-practice example of this algorithm.
+ */
 class EcdsaExampleRunner(
     private val cryptoVaultECDSA: CryptoVaultECDSA = CryptoVaultECDSA.create(),
     private val cryptoVaultECDSAAndroidKeyStore: CryptoVaultECDSAAndroidKeyStore =

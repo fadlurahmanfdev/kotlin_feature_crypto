@@ -71,7 +71,7 @@ class HpkeBestPracticeRunner(
         val payload = send(challenge, publicKey, PLAIN_TEXT.toByteArray())
         val opened = receive(identifier, challenge.value, payload)
         listOf(
-            ResultLine("contract", "info = label | identifier | challenge"),
+            ResultLine("contract", "info = SHA-256(label | identifier | challenge), 32 bytes, under the 64 bytes that RFC 9180 recommends"),
             ResultLine("payload", "version | key ID | enc 32 | cipher text | tag 16 (${payload.size} bytes)"),
             ResultLine("challenge (single use, 60 s)", challenge.value.toHex()),
             ResultLine("recipient opened", opened?.let { String(it) } ?: "rejected"),

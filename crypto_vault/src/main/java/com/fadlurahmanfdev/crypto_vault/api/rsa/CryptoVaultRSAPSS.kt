@@ -20,23 +20,25 @@ import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
  * - Private key: PKCS#8 DER.
  * - Signature: exactly the size of the modulus, for example 384 bytes for a 3072-bit key.
  *
- * This class signs exactly the bytes you pass, and adds nothing to them. What those bytes hold (a label for the
- * flow, a key ID, an identifier, a challenge, a timestamp, the content) is the contract between you and the
- * verifier, and it is yours to define. Any standard RSA-PSS verifier can check the signature over the
- * same bytes.
+ * What this class does (flow):
+ * - Signs exactly the bytes you pass and adds nothing to them. Any standard RSA-PSS verifier can check the
+ *   signature over the same bytes.
+ * - Uses a random salt, so two signatures of the same message differ.
+ * - Checks the key (encoding, 2048 to 4096 bits, exponent) and the length of the signature.
+ * - Refuses data over 16 MiB.
  *
- * Rules to follow:
- * - Use one key for one purpose only. Do not sign with a key that decrypts: use [CryptoVaultRSAOAEP] with
- *   another key.
- * - Get the public key of the signer from a source you trust, such as a registration that proves the signer
- *   holds the private key. Never take the key from the message you are verifying.
- * - PSS uses a random salt, so two signatures of the same message differ. Never use signature bytes as an ID.
- * - A signature does not hide the data, and does not stop replay. Put a challenge or a message ID in the
- *   signed bytes, and check it.
- * - Bind the purpose into the signed bytes (a label per flow, the key ID, the identifier), so a signature for
- *   one flow cannot be used in another. This library does not do it for you.
- * - Wipe your own private key bytes with `fill(0)` when you are done. The JCA key object that this class
- *   makes for one call cannot be cleared.
+ * Your app decides (contract):
+ * - What the signed bytes hold: a label for the flow, a key ID, an identifier, a challenge or message ID, a
+ *   timestamp and the content. Bind the purpose into them, so a signature for one flow cannot be used in
+ *   another.
+ * - Where the public key of the signer comes from. Use a source you trust, such as a registration that proves
+ *   the signer holds the private key. Never take the key from the message you are verifying.
+ * - Replay. A signature does not stop it. Put a challenge or a message ID in the signed bytes, and check it.
+ * - Never using signature bytes as an ID.
+ * - Key use. Use one key for one purpose only. Do not sign with a key that decrypts: use [CryptoVaultRSAOAEP]
+ *   with another key.
+ * - Wiping your own private key bytes with `fill(0)`. The JCA key object that this class makes for one call
+ *   cannot be cleared.
  */
 class CryptoVaultRSAPSS private constructor() {
     companion object {

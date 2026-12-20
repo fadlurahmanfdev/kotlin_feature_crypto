@@ -11,19 +11,27 @@ import javax.crypto.spec.SecretKeySpec
  * AES-256-GCM with a key held by the caller. Prefer [CryptoVaultAESAndroidKeyStore] when the key can stay
  * on the device.
  *
- * Every call to [encrypt] returns one payload: `| nonce (12) | cipher text | tag (16) |`, which any
- * AES-256-GCM library can open. The nonce is made for you and is never reused. [decrypt] takes the whole
- * payload. A version or a key ID in front of it is your own contract: add it in your app if you need one.
+ * What this class does (flow):
+ * - Uses AES-256-GCM with a 12-byte nonce and a 16-byte tag. Nothing else can be chosen.
+ * - Makes a new random nonce for every [encrypt] and never takes one from you.
+ * - Returns one payload, `| nonce (12) | cipher text | tag (16) |`, which any AES-256-GCM library can open.
+ *   It adds no version, key ID or label.
+ * - Authenticates the `aadBytes` you pass, as they are.
+ * - Refuses a key that is not 32 bytes and a plain text over 16 MiB.
+ * - Gives the same `INTEGRITY_CHECK_FAILED` for every payload it cannot open, and never returns part of the
+ *   plain text.
  *
- * Rules to follow:
- * - Use one key for one purpose only.
- * - Never use a password as a key. Derive a key from it first.
- * - A random 96-bit nonce is safe for about 2^32 messages per key. Count your messages and change the key
- *   before that. This class cannot count them for you.
- * - One message holds at most 16 MiB. Split bigger data into chunks, and put the chunk index and a
- *   "last chunk" flag into the `aadBytes` of each chunk.
- * - Wipe your own key and plain text buffers with `fill(0)` when you are done. This class keeps no copy,
- *   but the JCA key object it makes for one call cannot be cleared.
+ * Your app decides (contract):
+ * - What `aadBytes` holds, such as a label for the flow, a key ID and a record ID. Both sides pass the same
+ *   bytes, and a different value for every flow is the safe use.
+ * - How the payload is packed: a version or a key ID in front of it is yours to add.
+ * - How many messages one key may protect. A random 96-bit nonce is safe for about 2^32 messages per key. This
+ *   class cannot count them, so count them and change the key before that.
+ * - How big data is split. Put the chunk index and a "last chunk" flag into the `aadBytes` of each chunk.
+ * - Where keys come from. Use one key for one purpose only, and never use a password as a key: derive a key
+ *   from it first.
+ * - Wiping your own key and plain text buffers with `fill(0)`. This class keeps no copy, but the JCA key
+ *   object it makes for one call cannot be cleared.
  */
 class CryptoVaultAES private constructor() {
     companion object {

@@ -16,24 +16,31 @@ import java.security.spec.ECGenParameterSpec
  * Formats:
  * - Public key: X.509 SubjectPublicKeyInfo DER, 91 bytes. Only P-256 is accepted.
  * - Private key: PKCS#8 DER.
- * - Signature: raw `r | s`, 64 bytes, each number big-endian and padded to 32 bytes.
+ * - Signature: raw `r | s`, 64 bytes, each number big-endian and padded to 32 bytes. This is the form that JWS
+ *   `ES256` (RFC 7518) uses.
  *
- * This class signs exactly the bytes you pass, and adds nothing to them. What those bytes hold (a label for the
- * flow, a key ID, an identifier, a challenge, a timestamp, the content) is the contract between you and the
- * verifier, and it is yours to define. Any standard P-256 ECDSA (SHA-256) verifier can check the signature over the
- * same bytes.
+ * What this class does (flow):
+ * - Signs exactly the bytes you pass and adds nothing to them. Any standard P-256 ECDSA (SHA-256) verifier can
+ *   check the signature over the same bytes, once the signature is in the form that verifier reads.
+ * - Makes the nonce for you and never takes one.
+ * - Rejects a signature that is not 64 bytes, or whose `r` or `s` is `0` or not smaller than the group order, and
+ *   rejects a public key that is not a valid P-256 key.
+ * - Refuses data over 16 MiB.
  *
- * Rules to follow:
- * - Use one key for one purpose only. Do not use a signing key for key agreement.
- * - Get the public key of the signer from a source you trust, such as a registration that proves the signer
- *   holds the private key. Never take the key from the message you are verifying.
- * - A valid signature `(r, s)` has a twin `(r, n - s)` that is also valid. Never use signature bytes as an ID.
- * - A signature does not hide the data, and does not stop replay. Put a challenge or a message ID in the
- *   signed bytes, and check it.
- * - Bind the purpose into the signed bytes (a label per flow, the key ID, the identifier), so a signature for
- *   one flow cannot be used in another. This library does not do it for you.
- * - Wipe your own private key bytes with `fill(0)` when you are done. The JCA key object that this class makes
- *   for one call cannot be cleared.
+ * Your app decides (contract):
+ * - The wire form of the signature. This class gives and takes raw `r | s` only. Java `Signature`, OpenSSL,
+ *   X.509 and WebAuthn use ASN.1 DER (a `SEQUENCE` of two `INTEGER`s). Convert in your app when your protocol
+ *   needs it. The sample app shows a strict converter.
+ * - What the signed bytes hold: a label for the flow, a key ID, an identifier, a challenge or message ID, a
+ *   timestamp and the content. Bind the purpose into them, so a signature for one flow cannot be used in
+ *   another.
+ * - Where the public key of the signer comes from. Use a source you trust, such as a registration that proves
+ *   the signer holds the private key. Never take the key from the message you are verifying.
+ * - Replay. A signature does not stop it. Put a challenge or a message ID in the signed bytes, and check it.
+ * - Never using signature bytes as an ID. A valid signature `(r, s)` has a twin `(r, n - s)` that is also valid.
+ * - Key use. Use one key for one purpose only, and do not use a signing key for key agreement.
+ * - Wiping your own private key bytes with `fill(0)`. The JCA key object that this class makes for one call
+ *   cannot be cleared.
  */
 class CryptoVaultECDSA private constructor() {
     companion object {

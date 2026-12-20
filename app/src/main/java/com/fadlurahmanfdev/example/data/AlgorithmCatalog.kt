@@ -16,7 +16,7 @@ enum class AlgorithmCatalog(
 ) {
     AES(
         title = "AES",
-        subtitle = "Symmetric encryption with CBC and GCM block modes",
+        subtitle = "AES-256-GCM with software and Keystore keys",
         iconRes = R.drawable.ic_algorithm_aes,
         activityClass = AESExampleActivity::class.java,
     ),

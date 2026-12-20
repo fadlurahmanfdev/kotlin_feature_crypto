@@ -10,14 +10,27 @@ import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
 import java.security.interfaces.RSAPublicKey
 
 /**
- * RSA-PSS signatures with a private key that never leaves Android Keystore. Works on every supported Android
- * version. The scheme and the rules are the same as in [CryptoVaultRSAPSS]: read them there. A
- * signature from this class can be checked by [CryptoVaultRSAPSS] and by any other RSA-PSS verifier.
+ * RSA-PSS signatures with a private key that never leaves Android Keystore. A signature from this class can be
+ * checked by [CryptoVaultRSAPSS] and by any other RSA-PSS verifier. The scheme is the same as in
+ * [CryptoVaultRSAPSS].
  *
- * A key made here can only sign with PSS. Do not use the same alias to decrypt: use
- * [CryptoVaultRSAOAEPAndroidKeyStore] with another alias. Keystore keys do not survive an app reinstall or a
- * device restore, and a key can be invalidated (for example when the screen lock is removed). Plan how to
- * register a new public key.
+ * What this class does (flow):
+ * - Works on every supported Android version.
+ * - Makes a key that can only sign with PSS. Use [CryptoVaultRSAOAEPAndroidKeyStore] with another alias to
+ *   decrypt.
+ * - Signs exactly the bytes you pass.
+ * - Makes the key with [RSAKeyOptions.keySize] first, and with [RSAKeyOptions.fallbackKeySize] when the device
+ *   cannot. [getKeyInfo] tells the real size.
+ * - Refuses an alias that is taken in [generateKey].
+ *
+ * Your app decides (contract):
+ * - What the signed bytes hold, where the public key of the signer comes from, and how to stop replay. Read
+ *   [CryptoVaultRSAPSS] for the details.
+ * - Whether a smaller fallback key is acceptable for a flow. Send the real size and the protection level with
+ *   the public key.
+ * - What happens when the key is gone. Keystore keys do not survive an app reinstall or a device restore, and a
+ *   key can be invalidated (for example when the screen lock is removed). Plan how to register a new public
+ *   key.
  */
 class CryptoVaultRSAPSSAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {

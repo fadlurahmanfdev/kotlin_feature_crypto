@@ -18,19 +18,19 @@ class ED25519ExampleActivity : AlgorithmExampleActivity() {
     override val features: List<FeatureModel> = listOf(
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_ed25519,
-            title = "Sign and verify message",
+            title = "Flow: Sign and verify message",
             desc = "Raw call: generate an ED25519 key pair, sign the bytes you pass, and verify the 64-byte signature.",
             enum = "ED25519_SIGN_VERIFY",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_ed25519,
-            title = "Changed data",
+            title = "Flow: Changed data",
             desc = "A signature stops being valid when the data or a signature byte changes.",
             enum = "ED25519_TAMPER",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_ed25519,
-            title = "Sign and verify (Keystore)",
+            title = "Flow: Sign and verify (Keystore)",
             desc = "Generate an Ed25519 key inside Android Keystore, sign, and verify with both vaults. API 33+.",
             enum = "ED25519_KEYSTORE_SIGN_VERIFY",
         ),
