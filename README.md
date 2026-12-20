@@ -94,10 +94,12 @@ Every Keystore vault also has `isKeyExist` and `deleteKey`. In every Keystore va
 
 ## What the library does, and what your app does
 
-Crypto Vault owns the **flow**. Your app owns the **contract**.
+The rule is simple. If the algorithm needs it, the library owns it. If the algorithm does not need it, your app owns it.
 
-- **Flow (the library):** the steps the algorithm needs. It fixes the suite and the parameters, makes the nonce, checks keys and input, and gives one error for every failure. It signs, encrypts and derives **exactly the bytes you give it**. It adds no label, version, header or field of its own.
-- **Contract (your app):** what the bytes mean. This can be different in every app, and the library works the same for all of them.
+Every app has its own contract, and two apps can have different ones. The library only shows how to run the algorithm in general. Your app chooses the parameters.
+
+- **Flow (the library):** the steps the algorithm needs. It fixes the suite, makes the nonce, checks keys and input, and gives one error for every failure. It signs, encrypts and derives exactly the bytes you give it. It adds no label, version, header or field of its own.
+- **Contract (your app):** what the bytes mean. The library works the same for every contract.
 
 | Your app decides | Where you put it |
 |---|---|

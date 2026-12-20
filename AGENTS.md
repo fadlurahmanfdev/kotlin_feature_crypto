@@ -74,6 +74,15 @@ Before you finish a change, `ktlintCheck`, `detekt` and the unit tests must pass
 
 The library owns the flow. Each app owns its contract. Any app, in any language, must be able to use the library.
 
+**Statement for agents (the rule behind every decision below):**
+
+- If the algorithm needs it, the library owns it.
+- If the algorithm does not need it, the app owns it.
+- Each app has its own contract, and two apps can have different ones. The library only shows how to run the algorithm
+  in general. Every parameter that is not needed by the algorithm is chosen and passed in by the app. The library never
+  picks it, never defaults it to a value with meaning, and never adds one of its own.
+- When you are unsure which side owns something, do not guess. Ask the user.
+
 | | Flow (library) | Contract and best practice (app) |
 |---|---|---|
 | What | The steps the algorithm needs: fixed suite, parameters, nonce, key and input checks, one error for every failure | What the bytes mean: labels, versions, key IDs, field layouts, `aad`, `info`, salt, signed message, wire encoding |
