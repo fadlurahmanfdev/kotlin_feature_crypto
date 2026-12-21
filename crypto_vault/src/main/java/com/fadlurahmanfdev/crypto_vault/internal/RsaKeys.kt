@@ -4,11 +4,13 @@ import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import java.math.BigInteger
+import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.interfaces.RSAKey
 import java.security.interfaces.RSAPrivateCrtKey
 import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
+import java.security.spec.RSAPublicKeySpec
 
 /** Making and checking RSA keys. Every key that comes in from outside passes through here. */
 internal object RsaKeys {
@@ -58,6 +60,17 @@ internal object RsaKeys {
             throw invalid("public exponent must be $PUBLIC_EXPONENT")
         }
         return key
+    }
+
+    /** The X.509 public key of a PKCS#8 private key. Only a key with CRT values holds the public exponent. */
+    fun derivePublicKey(privateKeyBytes: ByteArray): ByteArray {
+        val key =
+            decodePrivateKey(
+                privateKeyBytes,
+            ) as? RSAPrivateCrtKey ?: throw invalid("private key has no public exponent")
+        return KeyFactory.getInstance(
+            ALGORITHM,
+        ).generatePublic(RSAPublicKeySpec(key.modulus, key.publicExponent)).encoded
     }
 
     /** The size of the modulus in bytes. A wrapped key and an RSA signature have exactly this size. */

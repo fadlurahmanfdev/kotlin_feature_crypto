@@ -62,7 +62,7 @@ class CryptoVaultHPKE private constructor() {
     fun isSupported(suite: HPKESuite): Boolean = vaultCall("check HPKE support") { HpkeOps.isSupported(suite) }
 
     /**
-     * Creates a key pair for the recipient from a secure random source. Share only the public key, and
+     * Creates a key pair for the party that decrypts, from a secure random source. Share only the public key, and
      * store the private key encrypted, for example with `CryptoVaultAESAndroidKeyStore`.
      *
      * @param suite the key encapsulation. Sender and recipient must use the same one.
@@ -117,4 +117,17 @@ class CryptoVaultHPKE private constructor() {
         vaultCall("decrypt with HPKE") {
             HpkeOps.decrypt(recipientKeyPair, encryptedBytes, infoBytes, suite)
         }
+
+    /**
+     * Returns the public key of [privateKeyBytes], so an app can store only the private key and build the pair
+     * for [decrypt] when it needs it. Throws `INVALID_KEY` when the key has the wrong size for [suite]. For
+     * [HPKESuite.X_WING] it throws `ALGORITHM_NOT_SUPPORTED`: the private key is a seed, and its public key is
+     * not derived here, so keep the public key with it.
+     *
+     * @param suite the key encapsulation of the key.
+     */
+    fun derivePublicKey(
+        privateKeyBytes: ByteArray,
+        suite: HPKESuite = HPKESuite.X25519,
+    ): ByteArray = vaultCall("derive the HPKE public key") { HpkeOps.derivePublicKey(privateKeyBytes, suite) }
 }

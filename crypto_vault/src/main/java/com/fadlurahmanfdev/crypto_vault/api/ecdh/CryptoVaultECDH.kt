@@ -2,6 +2,7 @@ package com.fadlurahmanfdev.crypto_vault.api.ecdh
 
 import com.fadlurahmanfdev.crypto_vault.internal.EcdhOps
 import com.fadlurahmanfdev.crypto_vault.internal.P256
+import com.fadlurahmanfdev.crypto_vault.internal.P256KeyDerivation
 import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import java.security.KeyPairGenerator
@@ -13,6 +14,9 @@ import javax.crypto.KeyAgreement
  * ECDH key agreement on NIST P-256, then HKDF-SHA256, with keys held by the caller. Both sides get the same
  * 32-byte AES key. Use it with `CryptoVaultAES`. Use [com.fadlurahmanfdev.crypto_vault.api.hpke.CryptoVaultHPKE]
  * instead when you only need to encrypt one message to a public key.
+ *
+ * Use [com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519] when no hardware key or P-256 peer is
+ * needed. One key, one curve: a key of the other class is `INVALID_KEY`.
  *
  * Formats:
  * - Public key: X.509 SubjectPublicKeyInfo DER, 91 bytes. Only P-256 is accepted.
@@ -31,9 +35,9 @@ import javax.crypto.KeyAgreement
  *   first, never sorted by value), a role, a purpose. Both sides must pass the same bytes, or they derive
  *   different keys. Use a different `infoBytes` for every key you derive, for example one for each direction.
  * - Who the other side is. Agreement does not tell you. Get the peer's public key from a source you trust, or
- *   verify a signature on it, and authenticate the sender separately, for example with [CryptoVaultECDSA].
- * - The lifetime of key pairs. The sender makes a new key pair for every exchange with [generateKey] and drops it
- *   after the agreement.
+ *   verify a signature on it, and authenticate each party separately, for example with [CryptoVaultECDSA].
+ * - The lifetime of key pairs. Any pair from [generateKey] can be used once and dropped, or kept for many
+ *   exchanges. A new pair for every exchange gives forward secrecy.
  * - Key use. Use one key pair for key agreement only, not for signing. Use each derived key for one purpose, and
  *   change it after a message count and a lifetime that you set.
  * - Wiping your own private key bytes and the derived key with `fill(0)`. The JCA key object that this class
@@ -45,7 +49,7 @@ class CryptoVaultECDH private constructor() {
         fun create(): CryptoVaultECDH = CryptoVaultECDH()
     }
 
-    /** Creates a P-256 key pair. Make a new one for every exchange. */
+    /** Creates a P-256 key pair from a secure random source. */
     fun generateKey(): CryptoVaultKeyPair =
         vaultCall("generate an ECDH key pair") {
             val generator = KeyPairGenerator.getInstance("EC")
@@ -79,4 +83,11 @@ class CryptoVaultECDH private constructor() {
             EcdhOps.requireMatchingPair(privateKey, P256.decodePublicKey(keyPair.publicKeyBytes))
             EcdhOps.deriveKey(KeyAgreement.getInstance("ECDH"), privateKey, peerPublicKeyBytes, saltBytes, infoBytes)
         }
+
+    /**
+     * Returns the public key of [privateKeyBytes], in the format of `generateKey`, so an app can store only
+     * the private key. Throws `INVALID_KEY` when it is not a P-256 PKCS#8 key.
+     */
+    fun derivePublicKey(privateKeyBytes: ByteArray): ByteArray =
+        vaultCall("derive the ECDH public key") { P256KeyDerivation.derivePublicKey(privateKeyBytes) }
 }

@@ -37,11 +37,7 @@ internal object EcdhOps {
         privateKey: PrivateKey,
         publicKey: P256PublicKey,
     ) {
-        val basePoint = KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(P256.params.generator, P256.params))
-        val agreement = KeyAgreement.getInstance("ECDH")
-        agreement.init(privateKey)
-        agreement.doPhase(basePoint, true)
-        val x = sharedSecret(agreement)
+        val x = publicKeyX(privateKey)
         try {
             val expected = publicKey.point.copyOfRange(1, 1 + P256.COORDINATE_BYTES)
             if (!MessageDigest.isEqual(x, expected)) {
@@ -53,6 +49,15 @@ internal object EcdhOps {
         } finally {
             x.fill(0)
         }
+    }
+
+    /** The x-coordinate of the public key of [privateKey]: its agreement with the base point. */
+    fun publicKeyX(privateKey: PrivateKey): ByteArray {
+        val basePoint = KeyFactory.getInstance("EC").generatePublic(ECPublicKeySpec(P256.params.generator, P256.params))
+        val agreement = KeyAgreement.getInstance("ECDH")
+        agreement.init(privateKey)
+        agreement.doPhase(basePoint, true)
+        return sharedSecret(agreement)
     }
 
     /** The x-coordinate, always 32 bytes. Some providers drop leading zero bytes. */

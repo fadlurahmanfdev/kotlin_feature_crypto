@@ -2,6 +2,7 @@ package com.fadlurahmanfdev.crypto_vault.api
 
 import com.fadlurahmanfdev.crypto_vault.internal.AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import java.util.UUID
 
 /** Alias operations shared by every Android Keystore vault. */
 abstract class CryptoVaultAndroidKeyStoreEntry internal constructor() {
@@ -21,4 +22,21 @@ abstract class CryptoVaultAndroidKeyStoreEntry internal constructor() {
      * Throws `INVALID_KEY_ALIAS` when [keyStoreAlias] is blank.
      */
     fun deleteKey(keyStoreAlias: String) = vaultCall("delete the key") { AndroidKeyStore.delete(keyStoreAlias) }
+
+    /**
+     * Makes a key under a random alias with [generate], runs [block], and deletes the key afterwards, even when
+     * [block] throws. The error of [block] reaches the caller as it is.
+     */
+    internal fun <P, T> useEphemeral(
+        generate: (keyStoreAlias: String) -> P,
+        block: (keyStoreAlias: String, generated: P) -> T,
+    ): T {
+        val alias = "crypto_vault.ephemeral.${UUID.randomUUID()}"
+        val generated = generate(alias)
+        try {
+            return block(alias, generated)
+        } finally {
+            vaultCall("delete the ephemeral key") { AndroidKeyStore.delete(alias) }
+        }
+    }
 }

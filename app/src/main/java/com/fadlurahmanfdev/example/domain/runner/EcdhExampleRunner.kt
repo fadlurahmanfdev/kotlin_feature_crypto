@@ -49,7 +49,7 @@ class EcdhExampleRunner(
             if (cryptoVaultECDHAndroidKeyStore.isKeyExist(alias)) cryptoVaultECDHAndroidKeyStore.deleteKey(alias)
             val protection = KeyProtection(strongBoxBacked = keyManager.isStrongBoxSupported(context))
             val devicePublicKey = cryptoVaultECDHAndroidKeyStore.generateKey(alias, ECKeyOptions(protection = protection))
-            // The peer is the sender. It makes a new key pair for this exchange and drops it afterwards.
+            // The peer makes a new key pair for this exchange and drops it afterwards.
             val peer = cryptoVaultECDH.generateKey()
             val peerKey = cryptoVaultECDH.deriveAESKey(peer, devicePublicKey, info)
             val deviceKey = cryptoVaultECDHAndroidKeyStore.deriveAESKey(alias, peer.publicKeyBytes, info)

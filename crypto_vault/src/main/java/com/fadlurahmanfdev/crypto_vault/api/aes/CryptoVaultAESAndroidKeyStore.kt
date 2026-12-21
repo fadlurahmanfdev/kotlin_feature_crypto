@@ -107,4 +107,13 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKe
         vaultCall("decrypt with the Keystore AES key") {
             AesAead.open(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), payloadBytes, aadBytes)
         }
+
+    /**
+     * Makes a key under a random alias, runs [block] with that alias, and deletes the key when [block] ends,
+     * also when it throws. Use it for a key that serves one message or one session.
+     */
+    fun <T> useEphemeralKey(
+        options: AESKeyOptions = AESKeyOptions(),
+        block: (keyStoreAlias: String) -> T,
+    ): T = useEphemeral({ generateKey(it, options) }) { alias, _ -> block(alias) }
 }

@@ -83,4 +83,11 @@ class CryptoVaultRSAPSS private constructor() {
         vaultCall("verify an RSA signature") {
             RsaPssOps.verify(RsaKeys.decodePublicKey(publicKeyBytes), data, signatureBytes)
         }
+
+    /**
+     * Returns the public key of [privateKeyBytes], in the format of `generateKey`, so an app can store only
+     * the private key. Throws `INVALID_KEY` when it is not an RSA PKCS#8 key that holds the public exponent.
+     */
+    fun derivePublicKey(privateKeyBytes: ByteArray): ByteArray =
+        vaultCall("derive the RSA public key") { RsaKeys.derivePublicKey(privateKeyBytes) }
 }

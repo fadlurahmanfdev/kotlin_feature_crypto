@@ -9,11 +9,11 @@ If you find my apps, libraries, or plugins helpful and would like to support the
 
 ---
 
-Android Kotlin cryptography SDK for AES, RSA, ECDSA and ECDH (P-256), Ed25519 and HPKE. Keys can be held by your code or kept inside Android Keystore (TEE or StrongBox).
+Android Kotlin cryptography SDK for AES, RSA, ECDSA and ECDH (P-256), Ed25519, X25519 and HPKE. Keys can be held by your code or kept inside Android Keystore (TEE or StrongBox).
 
 - **Min SDK:** 24
 - **Version:** `4.0.0`
-- **Dependencies:** `androidx.annotation`, [Tink](https://github.com/tink-crypto/tink-java) (software Ed25519 and HPKE, and the P-256 key checks)
+- **Dependencies:** `androidx.annotation`, [Tink](https://github.com/tink-crypto/tink-java) (software Ed25519, X25519 and HPKE, and the P-256 key checks)
 
 ## Installation
 
@@ -53,7 +53,7 @@ suspend fun encryptNote(text: String): ByteArray =
 | Unwrap a key that was wrapped for my RSA key, with a key that never leaves the device | `CryptoVaultRSAOAEPAndroidKeyStore` |
 | Sign data on this device | `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore` or `CryptoVaultED25519AndroidKeyStore` |
 | Check a signature from anyone | `CryptoVaultECDSA`, `CryptoVaultRSAPSS` or `CryptoVaultED25519` |
-| Agree on one shared key with a peer | `CryptoVaultECDH` or `CryptoVaultECDHAndroidKeyStore` (`deriveAESKey`) |
+| Agree on one shared key with a peer | `CryptoVaultX25519` (works on every Android version), or `CryptoVaultECDH` when the private key must live in secure hardware or the peer needs P-256. Both have a Keystore class (`deriveAESKey`) |
 | Check or delete a Keystore key | `CryptoVaultKeyManager` |
 | Read a certificate of a Keystore key | `CryptoVaultCertificateManager` |
 
@@ -77,6 +77,8 @@ Create each vault with `ClassName.create()`.
 | `api.ecdsa.CryptoVaultECDSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.ecdh.CryptoVaultECDH` | yours | `generateKey`, `deriveAESKey` |
 | `api.ecdh.CryptoVaultECDHAndroidKeyStore` | Keystore (API 31) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
+| `api.x25519.CryptoVaultX25519` | yours | `generateKey`, `derivePublicKey`, `deriveAESKey` |
+| `api.x25519.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `useEphemeralKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
 | `api.ed25519.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify` |
 | `api.ed25519.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.hpke.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt` |
@@ -88,7 +90,8 @@ Methods that need a newer Android are marked with `@RequiresApi`. Lint reports a
 | Methods | Android |
 |---|---|
 | `CryptoVaultED25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` | 13 (API 33) |
-| `CryptoVaultECDHAndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 12 (API 31) |
+| `CryptoVaultECDHAndroidKeyStore`: `generateKey`, `useEphemeralKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 12 (API 31) |
+| `CryptoVaultX25519AndroidKeyStore`: `generateKey`, `useEphemeralKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 13 (API 33) |
 
 Every Keystore vault also has `isKeyExist` and `deleteKey`. In every Keystore vault, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken, so a key is never replaced by mistake. Call `deleteKey` first when you want to replace one.
 
@@ -126,6 +129,7 @@ Any server or app can work with the bytes the library gives, with a standard lib
 | ECDSA | P-256, SHA-256, X.509 public key, raw `r \| s` signature (64 bytes) | `Signature.getInstance("SHA256withECDSAinP1363Format")` (Java 9 and newer) reads the raw form. `SHA256withECDSA` reads DER: [convert in your app](#ecdsa-p-256) |
 | RSA-OAEP | OAEP SHA-256, MGF1 SHA-1, empty label | See [RSA](#rsa) |
 | RSA-PSS | PSS SHA-256, MGF1 SHA-256, 32-byte salt | See [RSA](#rsa) |
+| X25519 | RFC 7748, raw 32-byte keys, then HKDF-SHA256 with your `saltBytes` and `infoBytes` | `XDH` with `NamedParameterSpec.X25519` (Java 11 and newer), or BouncyCastle, then your own HKDF-SHA256 over the secret. See [X25519](#x25519) |
 | ECDH | P-256 agreement, then HKDF-SHA256 with your `saltBytes` and `infoBytes` | `KeyAgreement.getInstance("ECDH")`, then your own HKDF-SHA256 over the secret. See [ECDH](#ecdh-p-256) |
 
 ## Key and data formats
@@ -136,6 +140,7 @@ Any server or app can work with the bytes the library gives, with a standard lib
 | RSA (OAEP, PSS) | X.509 DER, 2048 to 4096 bits, exponent 65537 | PKCS#8 DER | RSA-PSS, SHA-256, as long as the modulus (384 bytes for 3072 bits) |
 | ECDSA P-256 | X.509 DER, 91 bytes | PKCS#8 DER | Raw `r` then `s`, 64 bytes |
 | ECDH P-256 | X.509 DER, 91 bytes | PKCS#8 DER | |
+| X25519 | 32 raw bytes | 32 raw bytes | |
 | Ed25519 | 32 raw bytes | 32-byte seed | 64 bytes (`R` then `S`, RFC 8032) |
 | HPKE X25519 | 32 raw bytes | 32 raw bytes | |
 | HPKE X-Wing | 1216 raw bytes | 32-byte seed | |
@@ -353,7 +358,7 @@ The key is made with HKDF-SHA256 (RFC 5869) over the ECDH secret, with the `salt
 - A software key pair must match: if the public key does not belong to the private key, you get `INVALID_KEY`.
 - The peer public key is checked before every agreement. Another curve, a compressed point, extra bytes, or a point that is not on the curve gives `INVALID_KEY`.
 - Agreement does not tell you who the other side is. Get the peer's key from a source you trust, or verify a signature on it, and sign the exchange with `CryptoVaultECDSA`. Both public keys and your challenge should be in what you sign.
-- The sender should make a new key pair with `generateKey()` for every exchange and drop it afterwards.
+- Any key pair can be used once and dropped, or kept for many exchanges. A new pair with `generateKey()` for every exchange gives forward secrecy.
 - A key made by `CryptoVaultECDHAndroidKeyStore` can only agree on secrets. Use another alias, and another class, for signing.
 - Android Keystore does not derive keys. The raw secret is in app memory for a moment and is wiped at once.
 
@@ -368,6 +373,48 @@ Test vector. The keys are from [RFC 5903, section 8.1](https://www.rfc-editor.or
 | Derived key (hex) | `f8265c29353ef58ca37687910690cb8f091d9ebd9903494ad7775138662bf166` |
 | Derived key with salt `crypto_vault/test/salt` (hex) | `8dfec8762040bd4748664105a13c51b9a44d094f19199141126b05b6754a4084` |
 | Derived key with empty `infoBytes` (hex) | `3bf511eebadf44c1f7b0282a1262fe4ddd9da23bb1555cfda591ac46b088c441` |
+
+### X25519
+
+Use X25519 when two sides need the **same key**, on any Android version, and nothing requires the private key to live in secure hardware. To encrypt one message to a public key, use HPKE instead. When the key must stay in hardware, or the other side needs P-256, use [ECDH (P-256)](#ecdh-p-256). One key belongs to one curve: an X25519 key given to `CryptoVaultECDH` is `INVALID_KEY`, and the other way round.
+
+```kotlin
+val x25519 = CryptoVaultX25519.create()
+
+// Any party: make a key pair, and send mine.publicKeyBytes to the peer.
+val mine = x25519.generateKey()
+// Your own contract: a label, both public keys (initiator first) and the purpose of the key. Same on both sides.
+val info = buildKdfInfo(mine.publicKeyBytes, peerPublicKey, purpose = "initiator-to-responder")
+val key = x25519.deriveAESKey(mine.privateKeyBytes, peerPublicKey, info) // 32 bytes
+
+// A party with a key in Android Keystore (Android 13 and above)
+val keyStore = CryptoVaultX25519AndroidKeyStore.create()
+val myPublicKey = keyStore.generateKey("session") // send this to the peer
+val sameKey = keyStore.deriveAESKey("session", peerPublicKey, info)
+```
+
+The key is made with HKDF-SHA256 (RFC 5869) over the X25519 secret, with the `saltBytes` and `infoBytes` you pass. The library adds nothing to them. An empty salt means 32 zero bytes. The output is 32 bytes.
+
+- `infoBytes` is your contract, as for ECDH. Use a different value for every key you derive, and put both public keys in it in a fixed order, with a length in front of each field.
+- Both keys must be 32 bytes, or you get `INVALID_KEY`. A peer key of small order, which forces an all-zero secret, gives `INVALID_KEY` too.
+- `derivePublicKey(privateKeyBytes)` gives the public key back, so you can store only the private key.
+- Agreement does not tell you who the other side is. Get the peer's key from a source you trust, or verify a signature on it.
+- Any key pair can be used once and dropped, or kept for many exchanges. A new pair for every exchange gives forward secrecy.
+- A key made by `CryptoVaultX25519AndroidKeyStore` can only agree on secrets. StrongBox does not support X25519, so `strongBoxBacked = true` gives `STRONG_BOX_NOT_SUPPORTED`. Many devices keep X25519 keys in software: read `getKeyInfo`.
+- Android Keystore does not derive keys. The raw secret is in app memory for a moment and is wiped at once.
+
+Test vector. The keys are from [RFC 7748, section 6.1](https://www.rfc-editor.org/rfc/rfc7748#section-6.1). The expected keys were made with Python's HMAC, not with this library. Both sides pass the same `infoBytes`, so they derive the same key. Salt is empty unless it is shown.
+
+| Item | Value |
+|---|---|
+| Alice private key (hex) | `77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a` |
+| Alice public key (hex) | `8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a` |
+| Bob private key (hex) | `5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb` |
+| Bob public key (hex) | `de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f` |
+| X25519 secret (RFC 7748, hex) | `4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742` |
+| `infoBytes` | `crypto_vault/test/v1/first-to-second` (UTF-8) |
+| Derived key (hex) | `7597706f6169aec9f11a38be32e6dd65e2953cf88164b63315029bdf184f1e0c` |
+| Derived key with salt `salt` (hex) | `95d462a2681d9439152987f65d7f4b6fc1cb0006c61c0c24e5d73ce428c5e40c` |
 
 ### Ed25519
 
@@ -411,6 +458,37 @@ Test vector, to check another implementation. The key is the seed and public key
 | Public key (hex) | `d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a` |
 | `data` | empty |
 | Signature (hex, RFC 8032 test 1) | `e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b` |
+
+### Which keys you can use
+
+The library does not know who is the sender and who is the responder, and it does not know whether a key is a one-time key or a long-lived one. Your app decides both.
+
+- Every `generateKey` makes a key that you can use once and drop, or keep. The same call serves both.
+- Every call takes only what it needs. Calls that need only the public key (`verify`, `wrapKey`, `encrypt` in HPKE) take public key bytes. Calls that need the private key take private key bytes, or a key pair for HPKE `decrypt` and ECDH `deriveAESKey`.
+- Any party can call any method. For ECDH and X25519, both sides call `deriveAESKey` with their own key and the peer's public key, and get the same key.
+- A Keystore class works on the key under your alias. To check a peer's signature, or wrap a key for a peer, call the software class with the peer's public key bytes.
+
+### Keep only the private key
+
+`derivePublicKey(privateKeyBytes)` gives back the public key that `generateKey` made. It exists on `CryptoVaultECDH`, `CryptoVaultECDSA`, `CryptoVaultED25519`, `CryptoVaultX25519`, `CryptoVaultRSAOAEP`, `CryptoVaultRSAPSS` and `CryptoVaultHPKE`. Use it when you store only the private key and need a pair for `decrypt` or `deriveAESKey`. For `HPKESuite.X_WING` it throws `ALGORITHM_NOT_SUPPORTED`: the private key is a seed, so keep the public key with it.
+
+```kotlin
+val hpke = CryptoVaultHPKE.create()
+val pair = CryptoVaultKeyPair(privateKeyBytes, hpke.derivePublicKey(privateKeyBytes))
+val plain = hpke.decrypt(pair, encrypted, info)
+```
+
+### One-time Keystore keys
+
+`useEphemeralKey` makes a Keystore key under a random alias, runs your block, and deletes the key afterwards, also when the block throws. It exists on every Keystore class (the AES block gets only the alias).
+
+```kotlin
+val keyStore = CryptoVaultECDHAndroidKeyStore.create()
+val key = keyStore.useEphemeralKey { alias, publicKey ->
+    // send publicKey to the peer, then agree with the peer's public key
+    keyStore.deriveAESKey(alias, peerPublicKey, info)
+}
+```
 
 ### Key protection and options
 
@@ -524,7 +602,7 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 | `STRONG_BOX_NOT_SUPPORTED` | StrongBox is not available for this device or algorithm | Set `strongBoxBacked = false`, or check `isStrongBoxSupported` first |
 | `INVALID_KEY_SIZE` | RSA allows 2048, 3072 or 4096 (`keySize` and `fallbackKeySize`) | Use an allowed size |
 | `INVALID_KEY_ALIAS` | The alias is blank | Pass a non-blank alias |
-| `INVALID_KEY` | Key bytes could not be parsed. For ECDSA and ECDH: the key is not a P-256 key, is not on the curve, or the public key does not match the private key. For Ed25519: a key is not 32 bytes, a public key is not a canonical point on the curve, or it is a small-order point. For RSA: a key is not an RSA key, is smaller than 2048 or bigger than 4096 bits, or its exponent is not 65537. For HPKE: a key has the wrong size, the two keys of a pair do not belong together, or an X25519 public key is a small-order point | Check the key format table above |
+| `INVALID_KEY` | Key bytes could not be parsed. For ECDSA and ECDH: the key is not a P-256 key, is not on the curve, or the public key does not match the private key. For Ed25519: a key is not 32 bytes, a public key is not a canonical point on the curve, or it is a small-order point. For RSA: a key is not an RSA key, is smaller than 2048 or bigger than 4096 bits, or its exponent is not 65537. For X25519: a key is not 32 bytes, or the peer key is a small-order point. For HPKE: a key has the wrong size, the two keys of a pair do not belong together, or an X25519 public key is a small-order point | Check the key format table above |
 | `INVALID_ARGUMENT` | Another argument is out of range, or the input is malformed | Read the exception message |
 | `KEY_PERMANENTLY_INVALIDATED` | The key can never be used again (for example the screen lock was removed) | Call `deleteKey`, then generate the key again. Data made with the old key is lost |
 | `USER_NOT_AUTHENTICATED` | The key needs a recent unlock | Authenticate the user, then retry |
@@ -539,7 +617,7 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 
 ## Upgrading to 4.0.0
 
-This release changes AES, RSA, EC and Ed25519, removes X25519, and it is not source compatible. **Data that 3.x made with AES cannot be read by 4.0.0**, and neither can ECIES data (`CryptoVaultEC.encrypt`) or data that 3.x encrypted with RSA. Read it with 3.x, then encrypt it again with 4.0.0 before you update the library. Keystore RSA keys that 3.x made cannot be used by 4.0.0 (`KEY_TYPE_MISMATCH`). `CryptoVaultX25519` and `CryptoVaultX25519AndroidKeyStore` are removed: see [X25519](#x25519). HPKE is new in this release.
+This release changes AES, RSA, EC, Ed25519 and X25519, and it is not source compatible. **Data that 3.x made with AES cannot be read by 4.0.0**, and neither can ECIES data (`CryptoVaultEC.encrypt`) or data that 3.x encrypted with RSA. Read it with 3.x, then encrypt it again with 4.0.0 before you update the library. Keystore RSA keys that 3.x made cannot be used by 4.0.0 (`KEY_TYPE_MISMATCH`). `CryptoVaultX25519` changes: see [X25519](#x25519-1). HPKE is new in this release.
 
 ### AES
 
@@ -655,18 +733,12 @@ What changed:
 
 ### X25519
 
-`CryptoVaultX25519` and `CryptoVaultX25519AndroidKeyStore` are removed. Use one of these instead:
+`CryptoVaultX25519` and `CryptoVaultX25519AndroidKeyStore` stay, with these changes:
 
-| You used X25519 to | Use now |
-|---|---|
-| Send one message to a public key | `CryptoVaultHPKE`. Its default suite is still X25519 |
-| Make a shared key with a key that your app holds | `CryptoVaultECDH` (P-256) |
-| Make a shared key with a key in Android Keystore | `CryptoVaultECDHAndroidKeyStore` (P-256, Android 12 and above) |
-
-- Both sides must change, because an X25519 key and a P-256 key cannot agree with each other. Make a new key pair and give the new public key to the peer.
-- A key that `CryptoVaultX25519AndroidKeyStore` made is no longer used by this library. Delete it with `CryptoVaultKeyManager`.
-- `CryptoVaultECDH.deriveAESKey` takes `infoBytes` and uses it as it is, like `CryptoVaultX25519` did. The shared key is not the same as the one X25519 gave, because the curve is not the same.
-- Public keys are X.509 DER (91 bytes) instead of 32 raw bytes. See [Key and data formats](#key-and-data-formats).
+- `deriveAESKey` takes `privateKeyBytes`, `peerPublicKeyBytes`, `infoBytes`, then `saltBytes`. The salt moved to the end and is optional. `infoBytes` may be empty. The Keystore class takes the alias first, in the same order.
+- `CryptoVaultX25519AndroidKeyStore.generateKey` takes `X25519KeyOptions` instead of `KeyProtection`, and throws `KEY_ALREADY_EXISTS` when the alias is taken. It no longer replaces a key. Call `deleteKey` first.
+- New: `derivePublicKey`, `getKeyInfo` and `useEphemeralKey`.
+- A peer key that is not 32 bytes, or that is of small order, gives `INVALID_KEY`.
 
 ## Upgrading to 3.1.0
 

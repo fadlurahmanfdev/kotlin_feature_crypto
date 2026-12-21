@@ -22,8 +22,8 @@ internal object Ed25519KeyStore {
     ): ByteArray {
         AndroidKeyStore.requireAlias(alias)
         Curve25519.requireKeystoreSupport(options.protection)
-        requireNewAlias(alias)
-        requireChallenge(options)
+        AndroidKeyStore.requireNewAlias(alias)
+        AndroidKeyStore.requireChallenge(options.attestationChallenge)
         val spec =
             AndroidKeyStore.spec(alias, KeyProperties.PURPOSE_SIGN, options.protection) {
                 setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
@@ -42,21 +42,6 @@ internal object Ed25519KeyStore {
                 )
             }
         return Curve25519.rawPublicKey(generated.public.encoded)
-    }
-
-    private fun requireNewAlias(alias: String) {
-        if (AndroidKeyStore.contains(alias)) {
-            throw CryptoVaultException(
-                CryptoVaultErrorCode.KEY_ALREADY_EXISTS,
-                "A Keystore entry already exists for alias \"$alias\". Delete it first to replace it.",
-            )
-        }
-    }
-
-    private fun requireChallenge(options: Ed25519KeyOptions) {
-        if (options.attestationChallenge?.isEmpty() == true) {
-            throw CryptoVaultException(CryptoVaultErrorCode.INVALID_ARGUMENT, "attestationChallenge must not be empty")
-        }
     }
 
     /** The key pair under [alias]. A key of another type, such as an EC key, is `KEY_TYPE_MISMATCH`. */

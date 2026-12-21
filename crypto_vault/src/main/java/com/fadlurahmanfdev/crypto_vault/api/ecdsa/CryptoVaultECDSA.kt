@@ -2,6 +2,7 @@ package com.fadlurahmanfdev.crypto_vault.api.ecdsa
 
 import com.fadlurahmanfdev.crypto_vault.internal.EcdsaOps
 import com.fadlurahmanfdev.crypto_vault.internal.P256
+import com.fadlurahmanfdev.crypto_vault.internal.P256KeyDerivation
 import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import java.security.KeyPairGenerator
@@ -83,4 +84,11 @@ class CryptoVaultECDSA private constructor() {
         data: ByteArray,
         signatureBytes: ByteArray,
     ): Boolean = vaultCall("verify an ECDSA signature") { EcdsaOps.verify(publicKeyBytes, data, signatureBytes) }
+
+    /**
+     * Returns the public key of [privateKeyBytes], in the format of `generateKey`, so an app can store only
+     * the private key. Throws `INVALID_KEY` when it is not a P-256 PKCS#8 key.
+     */
+    fun derivePublicKey(privateKeyBytes: ByteArray): ByteArray =
+        vaultCall("derive the ECDSA public key") { P256KeyDerivation.derivePublicKey(privateKeyBytes) }
 }
