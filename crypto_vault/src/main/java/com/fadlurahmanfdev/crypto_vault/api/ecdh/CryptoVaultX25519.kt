@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault.api.ecdh
 
-import com.fadlurahmanfdev.crypto_vault.internal.X25519Ops
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.ecdh.X25519Ops
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 
 /**

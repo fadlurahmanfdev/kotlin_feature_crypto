@@ -1,8 +1,8 @@
 package com.fadlurahmanfdev.crypto_vault.api.rsa
 
-import com.fadlurahmanfdev.crypto_vault.internal.RsaKeys
-import com.fadlurahmanfdev.crypto_vault.internal.RsaPssOps
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaKeys
+import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaPssOps
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 
 /**

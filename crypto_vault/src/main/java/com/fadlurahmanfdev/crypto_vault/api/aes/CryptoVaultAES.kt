@@ -2,8 +2,8 @@ package com.fadlurahmanfdev.crypto_vault.api.aes
 
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import com.fadlurahmanfdev.crypto_vault.internal.AesAead
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.aes.AesAead
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import java.security.SecureRandom
 import javax.crypto.spec.SecretKeySpec
 

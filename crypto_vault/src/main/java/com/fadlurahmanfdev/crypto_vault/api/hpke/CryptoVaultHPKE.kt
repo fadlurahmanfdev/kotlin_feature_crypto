@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault.api.hpke
 
-import com.fadlurahmanfdev.crypto_vault.internal.HpkeOps
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.hpke.HpkeOps
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import com.fadlurahmanfdev.crypto_vault.model.HPKESuite
 

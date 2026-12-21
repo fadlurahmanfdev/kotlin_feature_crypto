@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault
 
-import com.fadlurahmanfdev.crypto_vault.internal.Curve25519
-import com.fadlurahmanfdev.crypto_vault.internal.Hkdf
+import com.fadlurahmanfdev.crypto_vault.internal.ecdh.Hkdf
+import com.fadlurahmanfdev.crypto_vault.internal.shared.Curve25519
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

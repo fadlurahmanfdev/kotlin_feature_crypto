@@ -33,7 +33,7 @@ class CryptoVaultP256Test {
     @Test
     fun the_platform_agrees_with_the_published_shared_secret() {
         val peer = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(responder.publicKeyBytes))
-        val private = com.fadlurahmanfdev.crypto_vault.internal.P256.decodePrivateKey(initiator.privateKeyBytes)
+        val private = com.fadlurahmanfdev.crypto_vault.internal.shared.P256.decodePrivateKey(initiator.privateKeyBytes)
         val secret =
             KeyAgreement.getInstance("ECDH").run {
                 init(private)

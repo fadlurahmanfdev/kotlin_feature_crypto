@@ -2,8 +2,8 @@ package com.fadlurahmanfdev.crypto_vault.api
 
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import com.fadlurahmanfdev.crypto_vault.internal.AndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.shared.AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import java.io.ByteArrayInputStream
 import java.security.cert.CertificateFactory
 

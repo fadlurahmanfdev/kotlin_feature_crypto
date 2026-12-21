@@ -2,10 +2,10 @@ package com.fadlurahmanfdev.crypto_vault.api.rsa
 
 import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
-import com.fadlurahmanfdev.crypto_vault.internal.RsaKeyStore
-import com.fadlurahmanfdev.crypto_vault.internal.RsaKeys
-import com.fadlurahmanfdev.crypto_vault.internal.RsaOaepOps
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaKeyStore
+import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaKeys
+import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaOaepOps
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.RSAKeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
 import java.security.interfaces.RSAPublicKey

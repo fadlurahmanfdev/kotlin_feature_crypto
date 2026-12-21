@@ -1,9 +1,9 @@
 package com.fadlurahmanfdev.crypto_vault.api.ecdh
 
-import com.fadlurahmanfdev.crypto_vault.internal.EcdhOps
-import com.fadlurahmanfdev.crypto_vault.internal.P256
-import com.fadlurahmanfdev.crypto_vault.internal.P256KeyDerivation
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.ecdh.EcdhOps
+import com.fadlurahmanfdev.crypto_vault.internal.ecdh.P256KeyDerivation
+import com.fadlurahmanfdev.crypto_vault.internal.shared.P256
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import java.security.KeyPairGenerator
 import java.security.interfaces.ECPublicKey

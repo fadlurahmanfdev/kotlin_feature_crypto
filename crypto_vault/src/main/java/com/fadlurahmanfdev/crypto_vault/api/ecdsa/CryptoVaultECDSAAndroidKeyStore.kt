@@ -2,9 +2,9 @@ package com.fadlurahmanfdev.crypto_vault.api.ecdsa
 
 import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
-import com.fadlurahmanfdev.crypto_vault.internal.EcKeyStore
-import com.fadlurahmanfdev.crypto_vault.internal.EcdsaOps
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.ecdsa.EcdsaOps
+import com.fadlurahmanfdev.crypto_vault.internal.shared.EcKeyStore
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 
