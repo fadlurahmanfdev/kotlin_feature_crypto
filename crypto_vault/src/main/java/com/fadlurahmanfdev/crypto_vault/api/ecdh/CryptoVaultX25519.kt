@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.api.x25519
+package com.fadlurahmanfdev.crypto_vault.api.ecdh
 
 import com.fadlurahmanfdev.crypto_vault.internal.X25519Ops
 import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
@@ -7,12 +7,14 @@ import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 /**
  * X25519 key agreement (RFC 7748), then HKDF-SHA256, with keys held by the caller. Both sides get the same
  * 32-byte AES key. Use it with `CryptoVaultAES`. Use [com.fadlurahmanfdev.crypto_vault.api.hpke.CryptoVaultHPKE]
- * instead when you only need to encrypt one message to a public key. Use
- * [com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDH] when the private key must live in secure
- * hardware, or when a peer requires P-256.
+ * instead when you only need to encrypt one message to a public key.
+ *
+ * ECDH is the idea, and the curve is the choice. This class uses X25519. Use [CryptoVaultP256] when a peer
+ * requires P-256, or when the private key must live in StrongBox or in Keystore on Android 12 (API 31 and
+ * 32). Keystore X25519 keys need Android 13 (API 33): see [CryptoVaultX25519AndroidKeyStore].
  *
  * Formats: both keys are 32 raw bytes, as in RFC 7748. A P-256 key is not accepted here, and an X25519 key is
- * not accepted by `CryptoVaultECDH`: one key, one curve.
+ * not accepted by [CryptoVaultP256]: one key, one curve.
  *
  * What this class does (flow):
  * - Works on every supported Android version.

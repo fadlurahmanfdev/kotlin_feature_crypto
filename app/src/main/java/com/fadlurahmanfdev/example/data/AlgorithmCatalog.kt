@@ -2,10 +2,10 @@ package com.fadlurahmanfdev.example.data
 
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.presentation.AESExampleActivity
-import com.fadlurahmanfdev.example.presentation.ECDHExampleActivity
 import com.fadlurahmanfdev.example.presentation.ECDSAExampleActivity
 import com.fadlurahmanfdev.example.presentation.ED25519ExampleActivity
 import com.fadlurahmanfdev.example.presentation.HPKEExampleActivity
+import com.fadlurahmanfdev.example.presentation.P256ExampleActivity
 import com.fadlurahmanfdev.example.presentation.RSAExampleActivity
 import com.fadlurahmanfdev.example.presentation.X25519ExampleActivity
 
@@ -33,11 +33,11 @@ enum class AlgorithmCatalog(
         iconRes = R.drawable.ic_algorithm_ec,
         activityClass = ECDSAExampleActivity::class.java,
     ),
-    ECDH(
+    P256(
         title = "ECDH (P-256)",
         subtitle = "Key agreement with software and Keystore keys",
         iconRes = R.drawable.ic_algorithm_ec,
-        activityClass = ECDHExampleActivity::class.java,
+        activityClass = P256ExampleActivity::class.java,
     ),
     X25519(
         title = "X25519",

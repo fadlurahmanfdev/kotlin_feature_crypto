@@ -2,8 +2,9 @@ package com.fadlurahmanfdev.example.domain
 
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.domain.runner.AesBestPracticeRunner
-import com.fadlurahmanfdev.example.domain.runner.EcdhBestPracticeRunner
+import com.fadlurahmanfdev.example.domain.runner.AgreementCurve
 import com.fadlurahmanfdev.example.domain.runner.HpkeBestPracticeRunner
+import com.fadlurahmanfdev.example.domain.runner.KeyAgreementBestPracticeRunner
 import com.fadlurahmanfdev.example.domain.runner.RsaBestPracticeRunner
 import com.fadlurahmanfdev.example.domain.runner.SignatureScheme
 import com.fadlurahmanfdev.example.domain.runner.SigningBestPracticeRunner
@@ -60,9 +61,8 @@ class BestPracticeRunnersTest {
         listOf("last chunk dropped", "chunks reordered", "chunk repeated").forEach { assertEquals(it, "rejected", chunks.value(it)) }
     }
 
-    @Test
-    fun ecdh_best_practice() {
-        val result = EcdhBestPracticeRunner().run()
+    private fun assertKeyAgreementBestPractice(curve: AgreementCurve) {
+        val result = KeyAgreementBestPracticeRunner(curve).run()
         result.assertNoError()
         assertEquals("Passw0rd!", result.value("recipient opened the message"))
         assertEquals("true", result.value("sender-to-recipient keys match"))
@@ -71,6 +71,12 @@ class BestPracticeRunnersTest {
         listOf("other salt on one side", "wrong direction key", "changed byte", "other identifier", "challenge used again", "challenge expired")
             .forEach { assertEquals(it, "rejected", result.value(it)) }
     }
+
+    @Test
+    fun p256_best_practice() = assertKeyAgreementBestPractice(AgreementCurve.p256())
+
+    @Test
+    fun x25519_best_practice() = assertKeyAgreementBestPractice(AgreementCurve.x25519())
 
     @Test
     fun rsa_oaep_best_practice() {

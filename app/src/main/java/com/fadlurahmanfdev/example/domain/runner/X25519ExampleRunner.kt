@@ -3,16 +3,16 @@ package com.fadlurahmanfdev.example.domain.runner
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
-import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519
-import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultX25519
+import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
 import com.fadlurahmanfdev.example.domain.contract.withEphemeralKey
 
 /**
  * Flow only: the raw Crypto Vault calls, with no contract. What the bytes mean (labels, versions, key IDs,
- * layouts) is the app's choice. For a contract around key agreement, read the ECDH best-practice example: it
- * uses P-256, and the same steps apply to X25519 with 32-byte public keys in `info`.
+ * layouts) is the app's choice. For a contract around key agreement, read the best-practice example of this
+ * algorithm (KeyAgreementBestPracticeRunner).
  */
 class X25519ExampleRunner(
     private val x25519: CryptoVaultX25519 = CryptoVaultX25519.create(),

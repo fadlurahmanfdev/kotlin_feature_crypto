@@ -2,7 +2,7 @@ package com.fadlurahmanfdev.crypto_vault.api
 
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.assertCode
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.hex
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDH
+import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultP256
 import com.fadlurahmanfdev.crypto_vault.api.ecdsa.CryptoVaultECDSA
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.hpke.CryptoVaultHPKE
@@ -17,7 +17,7 @@ import org.junit.Test
 class DerivePublicKeyTest {
     @Test
     fun p256_public_key_comes_back_for_many_keys() {
-        val ecdh = CryptoVaultECDH.create()
+        val ecdh = CryptoVaultP256.create()
         val ecdsa = CryptoVaultECDSA.create()
         repeat(P256_KEYS) {
             val pair = ecdh.generateKey()
@@ -29,7 +29,7 @@ class DerivePublicKeyTest {
 
     @Test
     fun p256_rejects_a_key_that_is_not_p256() {
-        assertCode(CryptoVaultErrorCode.INVALID_KEY) { CryptoVaultECDH.create().derivePublicKey(ByteArray(32)) }
+        assertCode(CryptoVaultErrorCode.INVALID_KEY) { CryptoVaultP256.create().derivePublicKey(ByteArray(32)) }
     }
 
     @Test

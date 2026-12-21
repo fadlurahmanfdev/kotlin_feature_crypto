@@ -15,8 +15,10 @@ import javax.crypto.KeyAgreement
  * 32-byte AES key. Use it with `CryptoVaultAES`. Use [com.fadlurahmanfdev.crypto_vault.api.hpke.CryptoVaultHPKE]
  * instead when you only need to encrypt one message to a public key.
  *
- * Use [com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519] when no hardware key or P-256 peer is
- * needed. One key, one curve: a key of the other class is `INVALID_KEY`.
+ * ECDH is the idea, and the curve is the choice. This class uses P-256. Use [CryptoVaultX25519] for the same
+ * agreement on X25519. Use P-256 when a peer requires it, or when the private key must live in StrongBox or in
+ * Keystore on Android 12 (API 31 and 32): see [CryptoVaultP256AndroidKeyStore]. One key, one curve: a key of
+ * the other class is `INVALID_KEY`.
  *
  * Formats:
  * - Public key: X.509 SubjectPublicKeyInfo DER, 91 bytes. Only P-256 is accepted.
@@ -43,10 +45,10 @@ import javax.crypto.KeyAgreement
  * - Wiping your own private key bytes and the derived key with `fill(0)`. The JCA key object that this class
  *   makes for one call cannot be cleared.
  */
-class CryptoVaultECDH private constructor() {
+class CryptoVaultP256 private constructor() {
     companion object {
         /** Creates a vault. */
-        fun create(): CryptoVaultECDH = CryptoVaultECDH()
+        fun create(): CryptoVaultP256 = CryptoVaultP256()
     }
 
     /** Creates a P-256 key pair from a secure random source. */

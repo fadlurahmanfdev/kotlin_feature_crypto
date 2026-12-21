@@ -22,7 +22,7 @@
             android:name=".presentation.ECDSAExampleActivity"
             android:exported="false" />
         <activity
-            android:name=".presentation.ECDHExampleActivity"
+            android:name=".presentation.P256ExampleActivity"
             android:exported="false" />
         <activity
             android:name=".presentation.X25519ExampleActivity"

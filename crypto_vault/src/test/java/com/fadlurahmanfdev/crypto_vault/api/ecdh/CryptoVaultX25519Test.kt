@@ -1,9 +1,8 @@
-package com.fadlurahmanfdev.crypto_vault.api.x25519
+package com.fadlurahmanfdev.crypto_vault.api.ecdh
 
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.assertCode
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.hex
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.toHex
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDH
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.internal.Hkdf
 import org.junit.Assert.assertArrayEquals
@@ -76,10 +75,10 @@ class CryptoVaultX25519Test {
 
     @Test
     fun one_key_belongs_to_one_curve() {
-        val p256 = CryptoVaultECDH.create().generateKey()
+        val p256 = CryptoVaultP256.create().generateKey()
         assertCode(CryptoVaultErrorCode.INVALID_KEY) { x25519.deriveAESKey(alicePrivate, p256.publicKeyBytes, info) }
         assertCode(CryptoVaultErrorCode.INVALID_KEY) {
-            CryptoVaultECDH.create().deriveAESKey(p256, bobPublic, info)
+            CryptoVaultP256.create().deriveAESKey(p256, bobPublic, info)
         }
     }
 }

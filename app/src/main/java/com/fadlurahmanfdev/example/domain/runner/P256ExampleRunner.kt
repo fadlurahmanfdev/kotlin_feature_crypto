@@ -5,8 +5,8 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDH
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDHAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultP256
+import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultP256AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.example.data.ExampleResult
@@ -16,10 +16,10 @@ import com.fadlurahmanfdev.example.data.ResultLine
  * Flow only: the raw Crypto Vault calls, with no contract. What the bytes mean (labels, versions, key IDs,
  * layouts) is the app's choice: see the best-practice example of this algorithm.
  */
-class EcdhExampleRunner(
-    private val cryptoVaultECDH: CryptoVaultECDH = CryptoVaultECDH.create(),
-    private val cryptoVaultECDHAndroidKeyStore: CryptoVaultECDHAndroidKeyStore =
-        CryptoVaultECDHAndroidKeyStore.create(),
+class P256ExampleRunner(
+    private val cryptoVaultECDH: CryptoVaultP256 = CryptoVaultP256.create(),
+    private val cryptoVaultECDHAndroidKeyStore: CryptoVaultP256AndroidKeyStore =
+        CryptoVaultP256AndroidKeyStore.create(),
     private val cryptoVaultAES: CryptoVaultAES = CryptoVaultAES.create(),
     private val keyManager: CryptoVaultKeyManager = CryptoVaultKeyManager.create(),
 ) {
@@ -28,7 +28,7 @@ class EcdhExampleRunner(
 
     /**
      * The HKDF info, in its simplest form. Both sides must pass the same bytes, or they derive different keys. A
-     * best-practice layout (label, both public keys, identifier, challenge, purpose) is in EcdhBestPracticeRunner.
+     * best-practice layout (label, both public keys, identifier, challenge, purpose) is in KeyAgreementBestPracticeRunner.
      */
     private val info = "ecdh-demo/initiator-to-responder".toByteArray()
 
@@ -39,6 +39,17 @@ class EcdhExampleRunner(
         exchangeResult(
             aliceKey = cryptoVaultECDH.deriveAESKey(alice, bob.publicKeyBytes, info),
             bobKey = cryptoVaultECDH.deriveAESKey(bob, alice.publicKeyBytes, info),
+        )
+    }
+
+    /** An app that stored only the private key gets the public key back. */
+    fun runDerivePublicKey(): ExampleResult = scenario("P-256 public key from the private key") {
+        val pair = cryptoVaultECDH.generateKey()
+        val derived = cryptoVaultECDH.derivePublicKey(pair.privateKeyBytes)
+        listOf(
+            ResultLine("public key from generateKey", pair.publicKeyBytes.base64()),
+            ResultLine("public key from derivePublicKey", derived.base64()),
+            ResultLine("same key", pair.publicKeyBytes.contentEquals(derived).toString()),
         )
     }
 
