@@ -20,8 +20,8 @@ import com.fadlurahmanfdev.crypto_vault.model.X25519KeyOptions
  * - Derives the key in app memory, because Keystore does not derive keys. The raw secret is wiped at once.
  * - Refuses an alias that is taken in [generateKey], and throws `STRONG_BOX_NOT_SUPPORTED` when StrongBox is
  *   asked for, because StrongBox does not support X25519. Tells where a key lives with [getKeyInfo].
- * - Takes the public key of the peer as bytes, so the peer can be any party. Make a key with [generateKey] for
- *   a long-lived key, or with [useEphemeralKey] for one that is deleted after use.
+ * - Takes the public key of the peer as bytes, so the peer can be any party. Make a key with [generateKey]
+ *   and remove it with [deleteKey] when you are done.
  *
  * Your app decides (contract):
  * - What `infoBytes` and `saltBytes` hold, who the peer is, and how long a derived key lives. Read
@@ -45,16 +45,6 @@ class CryptoVaultX25519AndroidKeyStore private constructor() : CryptoVaultAndroi
         keyStoreAlias: String,
         options: X25519KeyOptions = X25519KeyOptions(),
     ): ByteArray = vaultCall("generate a Keystore X25519 key") { X25519KeyStore.generate(keyStoreAlias, options) }
-
-    /**
-     * Makes a key under a random alias, runs [block] with that alias and the public key, and deletes the key
-     * when [block] ends, also when it throws. Use it for a key that serves one exchange.
-     */
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun <T> useEphemeralKey(
-        options: X25519KeyOptions = X25519KeyOptions(),
-        block: (keyStoreAlias: String, publicKeyBytes: ByteArray) -> T,
-    ): T = useEphemeral({ generateKey(it, options) }, block)
 
     /**
      * Returns the 32-byte public key under [keyStoreAlias]. Throws `KEY_TYPE_MISMATCH` when the alias holds a

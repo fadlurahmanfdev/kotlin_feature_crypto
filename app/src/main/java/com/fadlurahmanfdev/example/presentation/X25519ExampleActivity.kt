@@ -33,8 +33,8 @@ class X25519ExampleActivity : AlgorithmExampleActivity() {
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_x25519,
-            title = "Flow: one-time Keystore key",
-            desc = "useEphemeralKey makes a Keystore key, runs your code and deletes the key. API 33+.",
+            title = "Best practice: one-time Keystore key",
+            desc = "The app makes a Keystore key, runs its code and deletes the key (generateKey, deleteKey). API 33+.",
             enum = "X25519_KEYSTORE_EPHEMERAL",
         ),
     )

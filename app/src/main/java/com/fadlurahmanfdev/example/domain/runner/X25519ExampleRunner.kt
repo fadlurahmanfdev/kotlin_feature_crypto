@@ -7,6 +7,7 @@ import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
+import com.fadlurahmanfdev.example.domain.contract.withEphemeralKey
 
 /**
  * Flow only: the raw Crypto Vault calls, with no contract. What the bytes mean (labels, versions, key IDs,
@@ -57,13 +58,19 @@ class X25519ExampleRunner(
         ) + exchangeResult(aliceKey = peerKey, bobKey = deviceKey)
     }
 
-    /** The Keystore key lives only inside the block and is deleted afterwards, also when the block fails. */
+    /**
+     * Best practice: the sample contract deletes the Keystore key when the block ends, also when it fails. The
+     * library only makes the key (`generateKey`) and deletes it (`deleteKey`).
+     */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun runEphemeralKeyStoreKey(): ExampleResult = scenario("X25519 one-time Keystore key") {
+    fun runEphemeralKeyStoreKey(): ExampleResult = scenario("Best practice: X25519 one-time Keystore key") {
         val peer = x25519.generateKey()
         var usedAlias = ""
         val deviceKey =
-            x25519KeyStore.useEphemeralKey { alias, publicKey ->
+            withEphemeralKey(
+                generate = { x25519KeyStore.generateKey(it) },
+                delete = x25519KeyStore::deleteKey,
+            ) { alias, publicKey ->
                 usedAlias = alias
                 val peerKey = x25519.deriveAESKey(peer.privateKeyBytes, publicKey, info)
                 val key = x25519KeyStore.deriveAESKey(alias, peer.publicKeyBytes, info)
