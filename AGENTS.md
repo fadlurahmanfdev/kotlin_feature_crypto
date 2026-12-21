@@ -80,7 +80,8 @@ ephemeral key or a recipient key. The app decides both. Every class must follow 
 - A key is bytes or an alias. Whether it lives for one exchange or for years is the app's choice. The library
   never stores, caches or blocks the reuse of a key, and never marks a key as ephemeral or long-lived.
 - Every algorithm that makes keys has `generateKey`. The same call serves a one-time key and a kept key. A
-  Keystore class also has `useEphemeralKey`, which deletes the key after the block.
+  Keystore class has `deleteKey`. The library has no helper that deletes a key after a block or a timer: when a
+  key is deleted is the app's choice, and the sample app shows one way (`withEphemeralKey`).
 - Every call takes only what the operation needs. Public-only calls (`verify`, `wrapKey`, HPKE `encrypt`) take
   public key bytes. Private calls take private key bytes, or a pair when the algorithm needs both (HPKE
   `decrypt`, ECDH `deriveAESKey`). Each software class has `derivePublicKey` where the public key can be derived.

@@ -92,13 +92,4 @@ class CryptoVaultRSAOAEPAndroidKeyStore private constructor() : CryptoVaultAndro
             val pair = RsaKeyStore.keyPair(keyStoreAlias, PURPOSE)
             RsaOaepOps.unwrap(pair.private, RsaKeys.modulusBytes(pair.public as RSAPublicKey), wrappedKeyBytes)
         }
-
-    /**
-     * Makes a key under a random alias, runs [block] with that alias and the public key, and deletes the key
-     * when [block] ends, also when it throws. Use it for a key that serves one exchange.
-     */
-    fun <T> useEphemeralKey(
-        options: RSAKeyOptions = RSAKeyOptions(),
-        block: (keyStoreAlias: String, publicKeyBytes: ByteArray) -> T,
-    ): T = useEphemeral({ generateKey(it, options) }, block)
 }

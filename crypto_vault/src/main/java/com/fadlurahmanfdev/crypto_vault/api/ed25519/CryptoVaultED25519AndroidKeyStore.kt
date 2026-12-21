@@ -88,14 +88,4 @@ class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultAndro
         vaultCall("verify with the Keystore Ed25519 key") {
             Ed25519Ops.verify(Ed25519KeyStore.publicKey(keyStoreAlias), data, signatureBytes)
         }
-
-    /**
-     * Makes a key under a random alias, runs [block] with that alias and the public key, and deletes the key
-     * when [block] ends, also when it throws. Use it for a key that serves one exchange.
-     */
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun <T> useEphemeralKey(
-        options: Ed25519KeyOptions = Ed25519KeyOptions(),
-        block: (keyStoreAlias: String, publicKeyBytes: ByteArray) -> T,
-    ): T = useEphemeral({ generateKey(it, options) }, block)
 }

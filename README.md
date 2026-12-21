@@ -78,7 +78,7 @@ Create each vault with `ClassName.create()`.
 | `api.ecdh.CryptoVaultECDH` | yours | `generateKey`, `deriveAESKey` |
 | `api.ecdh.CryptoVaultECDHAndroidKeyStore` | Keystore (API 31) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
 | `api.x25519.CryptoVaultX25519` | yours | `generateKey`, `derivePublicKey`, `deriveAESKey` |
-| `api.x25519.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `useEphemeralKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
+| `api.x25519.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
 | `api.ed25519.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify` |
 | `api.ed25519.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.hpke.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt` |
@@ -90,8 +90,8 @@ Methods that need a newer Android are marked with `@RequiresApi`. Lint reports a
 | Methods | Android |
 |---|---|
 | `CryptoVaultED25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` | 13 (API 33) |
-| `CryptoVaultECDHAndroidKeyStore`: `generateKey`, `useEphemeralKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 12 (API 31) |
-| `CryptoVaultX25519AndroidKeyStore`: `generateKey`, `useEphemeralKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 13 (API 33) |
+| `CryptoVaultECDHAndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 12 (API 31) |
+| `CryptoVaultX25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 13 (API 33) |
 
 Every Keystore vault also has `isKeyExist` and `deleteKey`. In every Keystore vault, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken, so a key is never replaced by mistake. Call `deleteKey` first when you want to replace one.
 
@@ -480,13 +480,17 @@ val plain = hpke.decrypt(pair, encrypted, info)
 
 ### One-time Keystore keys
 
-`useEphemeralKey` makes a Keystore key under a random alias, runs your block, and deletes the key afterwards, also when the block throws. It exists on every Keystore class (the AES block gets only the alias).
+The library only makes a key (`generateKey`) and removes it (`deleteKey`). When to remove it is your choice. For a key that serves one exchange, delete it when you are done, also when your code throws:
 
 ```kotlin
 val keyStore = CryptoVaultECDHAndroidKeyStore.create()
-val key = keyStore.useEphemeralKey { alias, publicKey ->
+val alias = "exchange-${UUID.randomUUID()}"
+val publicKey = keyStore.generateKey(alias)
+try {
     // send publicKey to the peer, then agree with the peer's public key
-    keyStore.deriveAESKey(alias, peerPublicKey, info)
+    val key = keyStore.deriveAESKey(alias, peerPublicKey, info)
+} finally {
+    keyStore.deleteKey(alias)
 }
 ```
 
@@ -737,7 +741,7 @@ What changed:
 
 - `deriveAESKey` takes `privateKeyBytes`, `peerPublicKeyBytes`, `infoBytes`, then `saltBytes`. The salt moved to the end and is optional. `infoBytes` may be empty. The Keystore class takes the alias first, in the same order.
 - `CryptoVaultX25519AndroidKeyStore.generateKey` takes `X25519KeyOptions` instead of `KeyProtection`, and throws `KEY_ALREADY_EXISTS` when the alias is taken. It no longer replaces a key. Call `deleteKey` first.
-- New: `derivePublicKey`, `getKeyInfo` and `useEphemeralKey`.
+- New: `derivePublicKey` and `getKeyInfo`.
 - A peer key that is not 32 bytes, or that is of small order, gives `INVALID_KEY`.
 
 ## Upgrading to 3.1.0

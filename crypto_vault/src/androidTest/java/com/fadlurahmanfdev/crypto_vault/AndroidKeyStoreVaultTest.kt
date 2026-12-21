@@ -413,55 +413,40 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
-    fun an_ephemeral_aes_key_is_deleted_after_use_also_when_the_block_fails() {
+    fun a_deleted_aes_key_is_gone() {
         val vault = CryptoVaultAESAndroidKeyStore.create()
-        var used = ""
-        val sealed =
-            vault.useEphemeralKey { alias ->
-                used = alias
-                assertTrue(vault.isKeyExist(alias))
-                vault.encrypt(alias, data, aad)
-            }
-        assertFalse(vault.isKeyExist(used))
-        assertTrue(sealed.isNotEmpty())
-
-        val failure =
-            assertThrows(IllegalStateException::class.java) {
-                vault.useEphemeralKey { alias ->
-                    used = alias
-                    error("the caller's own error")
-                }
-            }
-        assertEquals("the caller's own error", failure.message)
-        assertFalse(vault.isKeyExist(used))
+        val alias = alias("aes_delete")
+        vault.generateKey(alias)
+        assertTrue(vault.isKeyExist(alias))
+        assertTrue(vault.encrypt(alias, data, aad).isNotEmpty())
+        vault.deleteKey(alias)
+        assertFalse(vault.isKeyExist(alias))
     }
 
     @Test
-    fun an_ephemeral_ecdsa_key_signs_and_is_then_gone() {
+    fun a_short_lived_ecdsa_key_signs_and_is_then_gone() {
         val vault = CryptoVaultECDSAAndroidKeyStore.create()
-        var used = ""
-        vault.useEphemeralKey { alias, publicKey ->
-            used = alias
-            val signature = vault.sign(alias, data)
-            assertTrue(CryptoVaultECDSA.create().verify(publicKey, data, signature))
-        }
-        assertFalse(vault.isKeyExist(used))
+        val alias = alias("ecdsa_short_lived")
+        val publicKey = vault.generateKey(alias)
+        val signature = vault.sign(alias, data)
+        assertTrue(CryptoVaultECDSA.create().verify(publicKey, data, signature))
+        vault.deleteKey(alias)
+        assertFalse(vault.isKeyExist(alias))
     }
 
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
-    fun two_parties_agree_in_either_role_with_ephemeral_keys() {
+    fun two_parties_agree_in_either_role() {
         val vault = CryptoVaultECDHAndroidKeyStore.create()
         val software = CryptoVaultECDH.create()
         val peer = software.generateKey()
-        var used = ""
-        vault.useEphemeralKey { alias, publicKey ->
-            used = alias
-            assertArrayEquals(
-                software.deriveAESKey(peer, publicKey, aad),
-                vault.deriveAESKey(alias, peer.publicKeyBytes, aad),
-            )
-        }
-        assertFalse(vault.isKeyExist(used))
+        val alias = alias("ecdh_either_role")
+        val publicKey = vault.generateKey(alias)
+        assertArrayEquals(
+            software.deriveAESKey(peer, publicKey, aad),
+            vault.deriveAESKey(alias, peer.publicKeyBytes, aad),
+        )
+        vault.deleteKey(alias)
+        assertFalse(vault.isKeyExist(alias))
     }
 }
