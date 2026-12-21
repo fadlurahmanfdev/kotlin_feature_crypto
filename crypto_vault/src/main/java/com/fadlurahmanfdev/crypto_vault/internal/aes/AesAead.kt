@@ -1,0 +1,85 @@
+package com.fadlurahmanfdev.crypto_vault.internal.aes
+
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
+import java.nio.ByteBuffer
+import java.security.GeneralSecurityException
+import javax.crypto.BadPaddingException
+import javax.crypto.IllegalBlockSizeException
+import javax.crypto.SecretKey
+
+/**
+ * The payload format shared by every public AES class: `| nonce (12) | cipher text (n) | tag (16) |`. It is
+ * what any AES-256-GCM library produces and reads with a 12-byte nonce and a 16-byte tag. A version or a key
+ * ID is the caller's contract and is not added here.
+ *
+ * Any failure to open a payload ends in the same exception, so a caller cannot tell which check failed.
+ */
+internal object AesAead {
+    const val OVERHEAD_BYTES = AesCipher.IV_BYTES + AesCipher.TAG_BYTES
+
+    /** GCM allows far more, but one message this big is a sign that the data should be split into chunks. */
+    const val MAX_PLAIN_TEXT_BYTES = 16 * 1024 * 1024
+
+    private const val MAX_CAUSE_DEPTH = 8
+    private const val OPEN_FAILED = "Failed to decrypt with AES"
+
+    fun seal(
+        key: SecretKey,
+        plainTextBytes: ByteArray,
+        aadBytes: ByteArray = ByteArray(0),
+    ): ByteArray {
+        if (plainTextBytes.size > MAX_PLAIN_TEXT_BYTES) {
+            throw CryptoVaultException(
+                CryptoVaultErrorCode.INVALID_ARGUMENT,
+                "Plain text is ${plainTextBytes.size} bytes, but one message can hold at most " +
+                    "$MAX_PLAIN_TEXT_BYTES. Split the data into chunks.",
+            )
+        }
+        val encrypted = AesCipher.encrypt(key, plainTextBytes, aadBytes)
+        if (encrypted.ivBytes.size != AesCipher.IV_BYTES) {
+            throw CryptoVaultException(
+                CryptoVaultErrorCode.UNKNOWN,
+                "The cipher made a ${encrypted.ivBytes.size}-byte nonce, but 12 bytes are required",
+            )
+        }
+        return ByteBuffer.allocate(encrypted.ivBytes.size + encrypted.encryptedBytes.size)
+            .put(encrypted.ivBytes)
+            .put(encrypted.encryptedBytes)
+            .array()
+    }
+
+    /**
+     * A wrong key, a wrong [aadBytes], a changed byte and a payload that is too short or too long all give the
+     * same [CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED]. Keystore problems, such as a missing key or a
+     * user who is not authenticated, are not hidden: they do not depend on the payload.
+     *
+     * The caught cause is dropped on purpose, because it would tell which check failed.
+     */
+    @Suppress("SwallowedException")
+    fun open(
+        key: SecretKey,
+        payloadBytes: ByteArray,
+        aadBytes: ByteArray = ByteArray(0),
+    ): ByteArray {
+        if (!isWellFormed(payloadBytes)) throw openFailed()
+        val ivBytes = payloadBytes.copyOfRange(0, AesCipher.IV_BYTES)
+        val encryptedBytes = payloadBytes.copyOfRange(AesCipher.IV_BYTES, payloadBytes.size)
+        try {
+            return AesCipher.decrypt(key, encryptedBytes, ivBytes, aadBytes)
+        } catch (e: GeneralSecurityException) {
+            throw if (isAuthenticationFailure(e)) openFailed() else e
+        }
+    }
+
+    private fun isWellFormed(payloadBytes: ByteArray): Boolean =
+        payloadBytes.size in OVERHEAD_BYTES..(OVERHEAD_BYTES + MAX_PLAIN_TEXT_BYTES)
+
+    /** Keystore often wraps the real reason inside a generic JCA exception. */
+    private fun isAuthenticationFailure(error: Throwable): Boolean =
+        generateSequence(error) { it.cause }
+            .take(MAX_CAUSE_DEPTH)
+            .any { it is BadPaddingException || it is IllegalBlockSizeException }
+
+    private fun openFailed() = CryptoVaultException(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED, OPEN_FAILED)
+}

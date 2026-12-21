@@ -4,7 +4,7 @@ import com.fadlurahmanfdev.crypto_vault.EcTestVectors.assertCode
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.hex
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.toHex
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
-import com.fadlurahmanfdev.crypto_vault.internal.Hkdf
+import com.fadlurahmanfdev.crypto_vault.internal.ecdh.Hkdf
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

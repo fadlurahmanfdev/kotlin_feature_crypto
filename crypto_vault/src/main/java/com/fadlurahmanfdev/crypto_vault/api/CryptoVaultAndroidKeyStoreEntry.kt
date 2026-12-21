@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault.api
 
-import com.fadlurahmanfdev.crypto_vault.internal.AndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.shared.AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 
 /** Alias operations shared by every Android Keystore vault. */
 abstract class CryptoVaultAndroidKeyStoreEntry internal constructor() {

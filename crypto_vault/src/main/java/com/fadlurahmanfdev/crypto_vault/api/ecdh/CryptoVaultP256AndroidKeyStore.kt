@@ -6,10 +6,10 @@ import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
-import com.fadlurahmanfdev.crypto_vault.internal.AndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.internal.EcKeyStore
-import com.fadlurahmanfdev.crypto_vault.internal.EcdhOps
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.ecdh.EcdhOps
+import com.fadlurahmanfdev.crypto_vault.internal.shared.AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.internal.shared.EcKeyStore
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 import javax.crypto.KeyAgreement

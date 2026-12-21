@@ -47,7 +47,7 @@ Before you finish a change, `ktlintCheck`, `detekt` and the unit tests must pass
 | `api` | User-facing classes (`CryptoVaultAES`, `CryptoVaultRSAOAEPAndroidKeyStore`, ...) |
 | `model` | Data classes and enums used by consumers |
 | `exception` | `CryptoVaultException` and `CryptoVaultErrorCode` |
-| `internal` | Internal contracts and default implementations |
+| `internal` | Internal contracts and default implementations, one folder for each algorithm (`aes`, `rsa`, `ecdh`, `ecdsa`, `ed25519`, `hpke`). Code that two or more algorithms use goes in `internal/shared`. |
 
 - Dependency direction: `api -> internal -> model / exception`.
   - `api` may import `internal`, `model`, `exception`.

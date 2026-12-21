@@ -3,8 +3,8 @@ package com.fadlurahmanfdev.crypto_vault.api.ecdh
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
-import com.fadlurahmanfdev.crypto_vault.internal.X25519KeyStore
-import com.fadlurahmanfdev.crypto_vault.internal.vaultCall
+import com.fadlurahmanfdev.crypto_vault.internal.ecdh.X25519KeyStore
+import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.X25519KeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.X25519KeyOptions
 
