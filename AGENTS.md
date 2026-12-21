@@ -10,7 +10,7 @@ Using a tool that does not read `AGENTS.md` by itself?
 
 ## Project
 
-Android Kotlin library for cryptography: AES, RSA, EC, Ed25519 and HPKE. Keys can be held by the caller or
+Android Kotlin library for cryptography: AES, RSA, EC, Ed25519, X25519 and HPKE. Keys can be held by the caller or
 kept in Android Keystore (TEE or StrongBox).
 
 | Item | Value |
@@ -19,7 +19,7 @@ kept in Android Keystore (TEE or StrongBox).
 | Sample module | `app` (package `com.fadlurahmanfdev.example`) |
 | Min SDK | 24 |
 | Language / JDK | Kotlin 1.9, JDK 17 |
-| Main dependency | Tink (software Ed25519, HPKE) |
+| Main dependency | Tink (software Ed25519, X25519, HPKE) |
 | Versions | `gradle/libs.versions.toml` |
 | Published as | `com.fadlurahmanfdev:crypto_vault` on Maven Central |
 
@@ -69,6 +69,26 @@ Before you finish a change, `ktlintCheck`, `detekt` and the unit tests must pass
 - Keep keys inside the TEE or hardware-backed Keystore when applicable.
 - Style: ktlint (120 columns, see `.editorconfig`) and detekt (`config/detekt/detekt.yml`).
 - Do not change the library version (`crypto_vault/build.gradle.kts`, README) unless the user asks.
+
+## Role-neutral library
+
+The library does not know whether the caller is a sender or a responder. It does not know whether a key is an
+ephemeral key or a recipient key. The app decides both. Every class must follow these rules:
+
+- Name things after the operation (`encrypt`, `decrypt`, `sign`, `verify`, `deriveAESKey`), never after a role
+  (sender, responder, initiator). Do not add a role parameter or enum.
+- A key is bytes or an alias. Whether it lives for one exchange or for years is the app's choice. The library
+  never stores, caches or blocks the reuse of a key, and never marks a key as ephemeral or long-lived.
+- Every algorithm that makes keys has `generateKey`. The same call serves a one-time key and a kept key. A
+  Keystore class also has `useEphemeralKey`, which deletes the key after the block.
+- Every call takes only what the operation needs. Public-only calls (`verify`, `wrapKey`, HPKE `encrypt`) take
+  public key bytes. Private calls take private key bytes, or a pair when the algorithm needs both (HPKE
+  `decrypt`, ECDH `deriveAESKey`). Each software class has `derivePublicKey` where the public key can be derived.
+- Any party can call any method. A symmetric call (`deriveAESKey`) gives the same key from either side, whatever
+  the order. A Keystore class works on the key under its alias, so a peer's key goes through the software class.
+- KDoc says "each party", "the peer", or "the holder of the private key". It names a role only where the
+  algorithm defines one (HPKE, RSA-OAEP), and then it describes the operation.
+- Test every algorithm from both ends with the roles swapped.
 
 ## Flow or best practice?
 

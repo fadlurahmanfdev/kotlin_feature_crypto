@@ -21,6 +21,8 @@ import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyOptions
  *   asked for, because StrongBox does not support Ed25519.
  * - Tells where a key lives with [getKeyInfo]. Many devices keep Ed25519 keys in software, not in secure
  *   hardware.
+ * - [verify] works with the key under your alias only. To handle a signature of a peer, pass the peer's
+ *   public key bytes to [CryptoVaultED25519.verify]. Any party can call either class.
  *
  * Your app decides (contract):
  * - What the signed bytes hold, where the public key of the signer comes from, and how to stop replay. Read
@@ -86,4 +88,14 @@ class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultAndro
         vaultCall("verify with the Keystore Ed25519 key") {
             Ed25519Ops.verify(Ed25519KeyStore.publicKey(keyStoreAlias), data, signatureBytes)
         }
+
+    /**
+     * Makes a key under a random alias, runs [block] with that alias and the public key, and deletes the key
+     * when [block] ends, also when it throws. Use it for a key that serves one exchange.
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun <T> useEphemeralKey(
+        options: Ed25519KeyOptions = Ed25519KeyOptions(),
+        block: (keyStoreAlias: String, publicKeyBytes: ByteArray) -> T,
+    ): T = useEphemeral({ generateKey(it, options) }, block)
 }

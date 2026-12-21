@@ -93,6 +93,22 @@ internal object HpkeOps {
         )
     }
 
+    fun derivePublicKey(
+        privateKeyBytes: ByteArray,
+        suite: HPKESuite,
+    ): ByteArray {
+        prepare(suite)
+        Keys.requireSize(privateKeyBytes, privateKeySize(suite), "HPKE private key")
+        return when (suite) {
+            HPKESuite.X25519 -> X25519.publicFromPrivate(privateKeyBytes)
+            HPKESuite.X_WING ->
+                throw CryptoVaultException(
+                    CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
+                    "The X-Wing public key cannot be derived from its seed here. Keep the public key.",
+                )
+        }
+    }
+
     fun encrypt(
         recipientPublicKeyBytes: ByteArray,
         plainTextBytes: ByteArray,

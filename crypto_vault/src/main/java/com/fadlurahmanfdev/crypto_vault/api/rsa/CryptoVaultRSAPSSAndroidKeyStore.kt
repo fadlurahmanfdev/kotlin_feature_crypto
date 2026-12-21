@@ -22,6 +22,8 @@ import java.security.interfaces.RSAPublicKey
  * - Makes the key with [RSAKeyOptions.keySize] first, and with [RSAKeyOptions.fallbackKeySize] when the device
  *   cannot. [getKeyInfo] tells the real size.
  * - Refuses an alias that is taken in [generateKey].
+ * - [verify] works with the key under your alias only. To handle a signature of a peer, pass the peer's
+ *   public key bytes to [CryptoVaultRSAPSS.verify]. Any party can call either class.
  *
  * Your app decides (contract):
  * - What the signed bytes hold, where the public key of the signer comes from, and how to stop replay. Read
@@ -87,4 +89,13 @@ class CryptoVaultRSAPSSAndroidKeyStore private constructor() : CryptoVaultAndroi
             val publicKey = RsaKeyStore.keyPair(keyStoreAlias, PURPOSE).public as RSAPublicKey
             RsaPssOps.verify(publicKey, data, signatureBytes)
         }
+
+    /**
+     * Makes a key under a random alias, runs [block] with that alias and the public key, and deletes the key
+     * when [block] ends, also when it throws. Use it for a key that serves one exchange.
+     */
+    fun <T> useEphemeralKey(
+        options: RSAKeyOptions = RSAKeyOptions(),
+        block: (keyStoreAlias: String, publicKeyBytes: ByteArray) -> T,
+    ): T = useEphemeral({ generateKey(it, options) }, block)
 }

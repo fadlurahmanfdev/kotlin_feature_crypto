@@ -18,6 +18,8 @@ import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
  * - Makes a key that can only sign. Use `CryptoVaultECDHAndroidKeyStore` with another alias for key agreement.
  * - Signs exactly the bytes you pass. Keystore makes the nonce.
  * - Refuses an alias that is taken in [generateKey]. Tells where a key lives with [getKeyInfo].
+ * - [verify] works with the key under your alias only. To handle a signature of a peer, pass the peer's
+ *   public key bytes to [CryptoVaultECDSA.verify]. Any party can call either class.
  *
  * Your app decides (contract):
  * - What the signed bytes hold, the wire form of the signature, where the public key of the signer comes from,
@@ -82,4 +84,13 @@ class CryptoVaultECDSAAndroidKeyStore private constructor() : CryptoVaultAndroid
             EcKeyStore.keyPair(keyStoreAlias, PURPOSE)
             EcdsaOps.verify(EcKeyStore.publicKey(keyStoreAlias).encoded, data, signatureBytes)
         }
+
+    /**
+     * Makes a key under a random alias, runs [block] with that alias and the public key, and deletes the key
+     * when [block] ends, also when it throws. Use it for a key that serves one exchange.
+     */
+    fun <T> useEphemeralKey(
+        options: ECKeyOptions = ECKeyOptions(),
+        block: (keyStoreAlias: String, publicKeyBytes: ByteArray) -> T,
+    ): T = useEphemeral({ generateKey(it, options) }, block)
 }

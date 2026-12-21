@@ -73,4 +73,11 @@ class CryptoVaultED25519 private constructor() {
         data: ByteArray,
         signatureBytes: ByteArray,
     ): Boolean = vaultCall("verify an Ed25519 signature") { Ed25519Ops.verify(publicKeyBytes, data, signatureBytes) }
+
+    /**
+     * Returns the public key of [privateKeyBytes], in the format of `generateKey`, so an app can store only
+     * the private key. Throws `INVALID_KEY` when it is not a 32-byte seed.
+     */
+    fun derivePublicKey(privateKeyBytes: ByteArray): ByteArray =
+        vaultCall("derive the Ed25519 public key") { Ed25519Ops.derivePublicKey(privateKeyBytes) }
 }

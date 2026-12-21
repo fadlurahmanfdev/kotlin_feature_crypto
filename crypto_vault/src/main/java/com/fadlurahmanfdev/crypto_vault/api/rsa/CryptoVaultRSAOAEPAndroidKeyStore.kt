@@ -24,6 +24,8 @@ import java.security.interfaces.RSAPublicKey
  * - Makes the key with [RSAKeyOptions.keySize] first, and with [RSAKeyOptions.fallbackKeySize] when the device
  *   cannot. [getKeyInfo] tells the real size.
  * - Refuses an alias that is taken in [generateKey].
+ * - [wrapKey] works with the key under your alias only. To handle a key for a peer, pass the peer's
+ *   public key bytes to [CryptoVaultRSAOAEP.wrapKey]. Any party can call either class.
  *
  * Your app decides (contract):
  * - How the wrapped key and the AES payload are packed, what you bind into the AES `aadBytes`, and how the
@@ -90,4 +92,13 @@ class CryptoVaultRSAOAEPAndroidKeyStore private constructor() : CryptoVaultAndro
             val pair = RsaKeyStore.keyPair(keyStoreAlias, PURPOSE)
             RsaOaepOps.unwrap(pair.private, RsaKeys.modulusBytes(pair.public as RSAPublicKey), wrappedKeyBytes)
         }
+
+    /**
+     * Makes a key under a random alias, runs [block] with that alias and the public key, and deletes the key
+     * when [block] ends, also when it throws. Use it for a key that serves one exchange.
+     */
+    fun <T> useEphemeralKey(
+        options: RSAKeyOptions = RSAKeyOptions(),
+        block: (keyStoreAlias: String, publicKeyBytes: ByteArray) -> T,
+    ): T = useEphemeral({ generateKey(it, options) }, block)
 }

@@ -18,6 +18,8 @@ import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAOAEP
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAOAEPAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAPSS
 import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAPSSAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519
+import com.fadlurahmanfdev.crypto_vault.api.x25519.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.AESKeyOptions
@@ -27,6 +29,7 @@ import com.fadlurahmanfdev.crypto_vault.model.HPKESuite
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtectionLevel
 import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
+import com.fadlurahmanfdev.crypto_vault.model.X25519KeyOptions
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -374,5 +377,91 @@ class AndroidKeyStoreVaultTest {
                 vault.generateKey(alias, AESKeyOptions(protection = KeyProtection(strongBoxBacked = true)))
             }
         }
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
+    fun x25519_keystore_keys_agree_with_the_software_vault() {
+        val vault = CryptoVaultX25519AndroidKeyStore.create()
+        val software = CryptoVaultX25519.create()
+        val alias = alias("x25519")
+        val publicKey =
+            try {
+                vault.generateKey(alias)
+            } catch (e: CryptoVaultException) {
+                assumeTrue(
+                    "This device cannot make X25519 keys in Keystore",
+                    e.code != CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
+                )
+                throw e
+            }
+        val peer = software.generateKey()
+
+        assertEquals(32, publicKey.size)
+        assertArrayEquals(publicKey, vault.getPublicKey(alias))
+        assertArrayEquals(
+            software.deriveAESKey(peer.privateKeyBytes, publicKey, aad),
+            vault.deriveAESKey(alias, peer.publicKeyBytes, aad),
+        )
+        assertNotEquals(KeyProtectionLevel.UNKNOWN, vault.getKeyInfo(alias).protectionLevel)
+        assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { vault.generateKey(alias) }
+        assertCode(CryptoVaultErrorCode.INVALID_KEY) { vault.deriveAESKey(alias, ByteArray(31), aad) }
+        assertCode(CryptoVaultErrorCode.INVALID_KEY) { vault.deriveAESKey(alias, ByteArray(32), aad) }
+        assertCode(CryptoVaultErrorCode.STRONG_BOX_NOT_SUPPORTED) {
+            vault.generateKey(alias("x25519_strong_box"), X25519KeyOptions(KeyProtection(strongBoxBacked = true)))
+        }
+    }
+
+    @Test
+    fun an_ephemeral_aes_key_is_deleted_after_use_also_when_the_block_fails() {
+        val vault = CryptoVaultAESAndroidKeyStore.create()
+        var used = ""
+        val sealed =
+            vault.useEphemeralKey { alias ->
+                used = alias
+                assertTrue(vault.isKeyExist(alias))
+                vault.encrypt(alias, data, aad)
+            }
+        assertFalse(vault.isKeyExist(used))
+        assertTrue(sealed.isNotEmpty())
+
+        val failure =
+            assertThrows(IllegalStateException::class.java) {
+                vault.useEphemeralKey { alias ->
+                    used = alias
+                    error("the caller's own error")
+                }
+            }
+        assertEquals("the caller's own error", failure.message)
+        assertFalse(vault.isKeyExist(used))
+    }
+
+    @Test
+    fun an_ephemeral_ecdsa_key_signs_and_is_then_gone() {
+        val vault = CryptoVaultECDSAAndroidKeyStore.create()
+        var used = ""
+        vault.useEphemeralKey { alias, publicKey ->
+            used = alias
+            val signature = vault.sign(alias, data)
+            assertTrue(CryptoVaultECDSA.create().verify(publicKey, data, signature))
+        }
+        assertFalse(vault.isKeyExist(used))
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
+    fun two_parties_agree_in_either_role_with_ephemeral_keys() {
+        val vault = CryptoVaultECDHAndroidKeyStore.create()
+        val software = CryptoVaultECDH.create()
+        val peer = software.generateKey()
+        var used = ""
+        vault.useEphemeralKey { alias, publicKey ->
+            used = alias
+            assertArrayEquals(
+                software.deriveAESKey(peer, publicKey, aad),
+                vault.deriveAESKey(alias, peer.publicKeyBytes, aad),
+            )
+        }
+        assertFalse(vault.isKeyExist(used))
     }
 }

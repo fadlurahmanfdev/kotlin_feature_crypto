@@ -25,6 +25,9 @@
             android:name=".presentation.ECDHExampleActivity"
             android:exported="false" />
         <activity
+            android:name=".presentation.X25519ExampleActivity"
+            android:exported="false" />
+        <activity
             android:name=".presentation.RSAExampleActivity"
             android:exported="false" />
         <activity

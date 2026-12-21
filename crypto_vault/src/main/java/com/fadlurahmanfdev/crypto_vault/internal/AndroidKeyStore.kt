@@ -29,6 +29,22 @@ internal object AndroidKeyStore {
         return load().containsAlias(alias)
     }
 
+    /** A key is never replaced: [alias] must be free. */
+    fun requireNewAlias(alias: String) {
+        if (contains(alias)) {
+            throw CryptoVaultException(
+                CryptoVaultErrorCode.KEY_ALREADY_EXISTS,
+                "A Keystore entry already exists for alias \"$alias\". Delete it first to replace it.",
+            )
+        }
+    }
+
+    fun requireChallenge(attestationChallenge: ByteArray?) {
+        if (attestationChallenge?.isEmpty() == true) {
+            throw CryptoVaultException(CryptoVaultErrorCode.INVALID_ARGUMENT, "attestationChallenge must not be empty")
+        }
+    }
+
     fun delete(alias: String) {
         requireAlias(alias)
         load().deleteEntry(alias)

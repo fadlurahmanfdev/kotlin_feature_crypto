@@ -54,6 +54,11 @@ internal object Ed25519Ops {
         return CryptoVaultKeyPair(pair.privateKey, pair.publicKey)
     }
 
+    fun derivePublicKey(seed: ByteArray): ByteArray {
+        Keys.requireSize(seed, KEY_BYTES, "Ed25519 private key")
+        return Ed25519Sign.KeyPair.newKeyPairFromSeed(seed).publicKey
+    }
+
     /** Signs with a 32-byte seed. The public key is made from the seed inside Tink, never passed in. */
     fun sign(
         seed: ByteArray,
