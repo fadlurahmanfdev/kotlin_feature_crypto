@@ -3,12 +3,15 @@ package com.fadlurahmanfdev.example.presentation
 import android.os.Build
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.data.FeatureModel
+import com.fadlurahmanfdev.example.domain.runner.AgreementCurve
+import com.fadlurahmanfdev.example.domain.runner.KeyAgreementBestPracticeRunner
 import com.fadlurahmanfdev.example.domain.runner.X25519ExampleRunner
 import com.fadlurahmanfdev.example.domain.runner.unsupported
 
 class X25519ExampleActivity : AlgorithmExampleActivity() {
 
     private val runner = X25519ExampleRunner()
+    private val bestPractice = KeyAgreementBestPracticeRunner(AgreementCurve.x25519())
 
     override val toolbarTitle: String = "X25519 Examples"
 
@@ -33,6 +36,12 @@ class X25519ExampleActivity : AlgorithmExampleActivity() {
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_x25519,
+            title = "Best practice: one-shot exchange",
+            desc = "Challenge, fresh keys, raw public keys in info, one key per direction, confirmation message. Swapped roles or salt, replay and expiry are rejected.",
+            enum = "X25519_BEST_PRACTICE",
+        ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_algorithm_x25519,
             title = "Best practice: one-time Keystore key",
             desc = "The app makes a Keystore key, runs its code and deletes the key (generateKey, deleteKey). API 33+.",
             enum = "X25519_KEYSTORE_EPHEMERAL",
@@ -43,6 +52,7 @@ class X25519ExampleActivity : AlgorithmExampleActivity() {
         val result = when (item.enum) {
             "X25519_AGREEMENT" -> runner.runKeyAgreement()
             "X25519_DERIVE_PUBLIC_KEY" -> runner.runDerivePublicKey()
+            "X25519_BEST_PRACTICE" -> bestPractice.run()
             "X25519_KEYSTORE_AGREEMENT" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 runner.runKeyStoreKeyAgreement()
             } else {

@@ -15,7 +15,7 @@ import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
  *
  * What this class does (flow):
  * - Works on every supported Android version.
- * - Makes a key that can only sign. Use `CryptoVaultECDHAndroidKeyStore` with another alias for key agreement.
+ * - Makes a key that can only sign. Use `CryptoVaultP256AndroidKeyStore` with another alias for key agreement.
  * - Signs exactly the bytes you pass. Keystore makes the nonce.
  * - Refuses an alias that is taken in [generateKey]. Tells where a key lives with [getKeyInfo].
  * - [verify] works with the key under your alias only. To handle a signature of a peer, pass the peer's

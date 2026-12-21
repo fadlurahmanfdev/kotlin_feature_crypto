@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.api.x25519
+package com.fadlurahmanfdev.crypto_vault.api.ecdh
 
 import android.os.Build
 import androidx.annotation.RequiresApi

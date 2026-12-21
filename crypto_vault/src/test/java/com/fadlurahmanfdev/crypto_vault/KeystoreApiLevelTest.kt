@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault
 
 import android.annotation.SuppressLint
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDHAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultP256AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
@@ -34,7 +34,7 @@ class KeystoreApiLevelTest {
     @Test
     @Config(sdk = [24, 30])
     fun ecdh_keystore_is_rejected_below_api_31() {
-        val ecdh = CryptoVaultECDHAndroidKeyStore.create()
+        val ecdh = CryptoVaultP256AndroidKeyStore.create()
         assertNotSupported { ecdh.generateKey("alias") }
         assertNotSupported { ecdh.getPublicKey("alias") }
         assertNotSupported { ecdh.getKeyInfo("alias") }

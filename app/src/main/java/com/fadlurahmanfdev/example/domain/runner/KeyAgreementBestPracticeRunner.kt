@@ -1,7 +1,6 @@
 package com.fadlurahmanfdev.example.domain.runner
 
 import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultECDH
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
@@ -13,13 +12,14 @@ import com.fadlurahmanfdev.example.domain.recipient.Challenge
 import com.fadlurahmanfdev.example.domain.recipient.ChallengeStore
 
 /**
- * ECDH and HKDF the way the `/cryptography` practice describes (one-shot exchange, one key for each direction).
+ * ECDH and HKDF the way the `/cryptography` practice describes (one-shot exchange, one key for each direction),
+ * on the curve of [curve]: P-256 or X25519.
  *
  * The library does the agreement and HKDF with the `info` and salt it gets. The `info` layout, the salt, the
  * purposes and the canonical public keys are the contract in [KdfContract].
  */
-class EcdhBestPracticeRunner(
-    private val ecdh: CryptoVaultECDH = CryptoVaultECDH.create(),
+class KeyAgreementBestPracticeRunner(
+    private val curve: AgreementCurve,
     private val aes: CryptoVaultAES = CryptoVaultAES.create(),
 ) {
     private val label = ExampleLabels.SESSION
@@ -45,7 +45,7 @@ class EcdhBestPracticeRunner(
         val recipientKey: CryptoVaultKeyPair,
     )
 
-    private fun offer() = Offer(challenges.issue(identifier), ecdh.generateKey())
+    private fun offer() = Offer(challenges.issue(identifier), curve.generateKey())
 
     private fun derive(
         local: CryptoVaultKeyPair,
@@ -55,10 +55,12 @@ class EcdhBestPracticeRunner(
         challenge: ByteArray,
         salt: ByteArray = KdfContract.salt(label),
     ): DirectionKeys {
-        fun key(purpose: String) = ecdh.deriveAESKey(
+        fun key(purpose: String) = curve.deriveAESKey(
             local,
             peerPublicKey,
-            KdfContract.info(label, senderPublicKey, recipientPublicKey, identifier, challenge, purpose),
+            KdfContract.info(
+                label, senderPublicKey, recipientPublicKey, identifier, challenge, purpose, curve.canonicalPublicKey,
+            ),
             salt,
         )
         return DirectionKeys(key(KdfContract.SENDER_TO_RECIPIENT), key(KdfContract.RECIPIENT_TO_SENDER))
@@ -77,7 +79,7 @@ class EcdhBestPracticeRunner(
         offer: Offer,
         salt: ByteArray = KdfContract.salt(label),
     ): Sent {
-        val sender = ecdh.generateKey()
+        val sender = curve.generateKey()
         val keys = derive(sender, offer.recipientKey.publicKeyBytes, sender.publicKeyBytes, offer.recipientKey.publicKeyBytes, offer.challenge.value, salt)
         val payload = AeadContract.seal(aes, keys.senderToRecipient, keyId, label, recordId(offer.challenge.value), PLAIN_TEXT.toByteArray())
         sender.privateKeyBytes.fill(0)
@@ -102,7 +104,7 @@ class EcdhBestPracticeRunner(
     private fun verdict(result: Pair<ByteArray, DirectionKeys>?) = (result != null).verdict()
 
     /** One exchange from start to confirmation, then the failures. */
-    fun run(): ExampleResult = scenario("ECDH best practice") {
+    fun run(): ExampleResult = scenario("${curve.name} best practice") {
         val offer = offer()
         val sent = send(offer)
         val received = receive(offer, sent)
@@ -116,7 +118,7 @@ class EcdhBestPracticeRunner(
         val lines = listOf(
             ResultLine("contract", "info = label | sender key | recipient key | identifier | challenge | purpose"),
             ResultLine("salt", "the flow label, fixed in the contract"),
-            ResultLine("public keys in info", "65-byte uncompressed points, sender first"),
+            ResultLine("public keys in info", curve.publicKeyInInfo),
             ResultLine("challenge (single use, 60 s)", offer.challenge.value.toHex()),
             ResultLine("recipient opened the message", received?.first?.let { String(it) } ?: "rejected"),
             ResultLine("sender-to-recipient keys match", keysMatch.toString()),
