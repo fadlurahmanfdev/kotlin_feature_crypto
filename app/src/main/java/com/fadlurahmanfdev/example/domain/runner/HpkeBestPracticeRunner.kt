@@ -37,75 +37,75 @@ class HpkeBestPracticeRunner(
         return challenge to key.publicKeyBytes
     }
 
+    /** The sender: encrypts to the public key, with the request bound into `info`. */
     private fun send(
         challenge: Challenge,
         publicKey: ByteArray,
-        plainText: ByteArray,
     ): ByteArray = HpkeContract.pack(
         keyId,
-        hpke.encrypt(publicKey, plainText, HpkeContract.info(label, identifier, challenge.value)),
+        hpke.encrypt(publicKey, PLAIN_TEXT.toByteArray(), HpkeContract.info(label, identifier, challenge.value)),
     )
 
-    /** The recipient's step 2: consume the challenge, check the payload, decrypt, delete the key. */
+    /**
+     * The recipient's step 2: consume the challenge, check the payload, decrypt, delete the key. Returns null for
+     * every failure, so the sender cannot tell the reasons apart.
+     */
     private fun receive(
         asIdentifier: String,
         challengeValue: ByteArray,
         payload: ByteArray,
     ): ByteArray? {
         val key = recipientKeys.remove(challengeValue.toHex())
-        challenges.consume(asIdentifier, challengeValue) ?: return null
-        val parsed = PayloadHeader.read(payload)
-        if (key == null || parsed == null || parsed.keyId != keyId) return null
         return try {
-            hpke.decrypt(key, parsed.body, HpkeContract.info(label, asIdentifier, challengeValue))
+            // Consumed even when a later check fails, so a challenge can never be tried twice.
+            val consumed = challenges.consume(asIdentifier, challengeValue) != null
+            val parsed = PayloadHeader.read(payload)
+            if (consumed && key != null && parsed != null && parsed.keyId == keyId) {
+                hpke.decrypt(key, parsed.body, HpkeContract.info(label, asIdentifier, challengeValue))
+            } else {
+                null
+            }
         } catch (_: CryptoVaultException) {
             null
         } finally {
-            key.privateKeyBytes.fill(0)
+            key?.privateKeyBytes?.fill(0)
         }
     }
 
     /** One request from start to finish, then the failures. */
     fun run(): ExampleResult = scenario("HPKE best practice") {
         val (challenge, publicKey) = issue()
-        val payload = send(challenge, publicKey, PLAIN_TEXT.toByteArray())
+        val payload = send(challenge, publicKey)
         val opened = receive(identifier, challenge.value, payload)
+        val replayed = receive(identifier, challenge.value, payload)
         listOf(
             ResultLine("contract", "info = SHA-256(label | identifier | challenge), 32 bytes, under the 64 bytes that RFC 9180 recommends"),
             ResultLine("payload", "version | key ID | enc 32 | cipher text | tag 16 (${payload.size} bytes)"),
             ResultLine("challenge (single use, 60 s)", challenge.value.toHex()),
             ResultLine("recipient opened", opened?.let { String(it) } ?: "rejected"),
             ResultLine("recipient key deleted after use", (!recipientKeys.containsKey(challenge.value.toHex())).toString()),
-        ) + failures()
+            ResultLine("challenge used again", (replayed != null).verdict()),
+            ResultLine("other identifier", request(asIdentifier = "user-43")),
+            ResultLine("changed byte", request(tamper = { it.copyOf().also { p -> p[p.lastIndex] = (p.last() + 1).toByte() } })),
+            ResultLine("unknown version", request(tamper = { it.copyOf().also { p -> p[0] = 2 } })),
+            ResultLine("challenge expired", request(wait = EXPIRY_WAIT_MILLIS)),
+        )
     }
 
-    private fun failures(): List<ResultLine> {
-        fun request(
-            asIdentifier: String = identifier,
-            change: (ByteArray) -> ByteArray = { it },
-            jump: Long = 0,
-        ): String {
-            val (challenge, publicKey) = issue()
-            val payload = change(send(challenge, publicKey, PLAIN_TEXT.toByteArray()))
-            now += jump
-            return (receive(asIdentifier, challenge.value, payload) != null).verdict()
-        }
-
+    /** A new request that goes wrong on purpose: [tamper] changes the payload, [wait] lets time pass. */
+    private fun request(
+        asIdentifier: String = identifier,
+        tamper: (ByteArray) -> ByteArray = { it },
+        wait: Long = 0,
+    ): String {
         val (challenge, publicKey) = issue()
-        val payload = send(challenge, publicKey, PLAIN_TEXT.toByteArray())
-        receive(identifier, challenge.value, payload)
-        val again = (receive(identifier, challenge.value, payload) != null).verdict()
-        return listOf(
-            ResultLine("challenge used again", again),
-            ResultLine("other identifier", request(asIdentifier = "user-43")),
-            ResultLine("changed byte", request(change = { it.copyOf().also { p -> p[p.lastIndex] = (p.last() + 1).toByte() } })),
-            ResultLine("unknown version", request(change = { it.copyOf().also { p -> p[0] = 2 } })),
-            ResultLine("challenge expired", request(jump = CLOCK_JUMP_MILLIS)),
-        )
+        val payload = tamper(send(challenge, publicKey))
+        now += wait
+        return (receive(asIdentifier, challenge.value, payload) != null).verdict()
     }
 
     private companion object {
         const val PLAIN_TEXT = "Passw0rd!"
-        const val CLOCK_JUMP_MILLIS = 5 * 60_000L
+        const val EXPIRY_WAIT_MILLIS = 5 * 60_000L
     }
 }

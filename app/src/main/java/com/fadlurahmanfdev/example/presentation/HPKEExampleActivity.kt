@@ -22,8 +22,14 @@ class HPKEExampleActivity : AlgorithmExampleActivity() {
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_hpke,
             title = "Flow: Bound to a request",
-            desc = "The challenge and user are part of info. Another request, a changed byte or another key fails.",
+            desc = "The challenge and user are part of info. Only the same request opens it.",
             enum = "HPKE_BOUND_TO_REQUEST",
+        ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_algorithm_hpke,
+            title = "Flow: Failures look the same",
+            desc = "Wrong info, wrong key, changed byte and short payload give one error. A bad public key is refused.",
+            enum = "HPKE_FAILURES",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_hpke,
@@ -44,6 +50,7 @@ class HPKEExampleActivity : AlgorithmExampleActivity() {
             "HPKE_X25519" -> runner.runX25519()
             "HPKE_BEST_PRACTICE" -> bestPractice.run()
             "HPKE_BOUND_TO_REQUEST" -> runner.runBoundToRequest()
+            "HPKE_FAILURES" -> runner.runFailures()
             "HPKE_X_WING" -> runner.runXWing()
             else -> return
         }
