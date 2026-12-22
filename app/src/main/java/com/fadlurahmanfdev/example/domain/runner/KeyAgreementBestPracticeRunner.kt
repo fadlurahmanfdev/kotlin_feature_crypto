@@ -1,6 +1,6 @@
 package com.fadlurahmanfdev.example.domain.runner
 
-import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
+import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAES
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine

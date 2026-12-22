@@ -1,6 +1,6 @@
 package com.fadlurahmanfdev.example.domain.contract
 
-import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
+import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAES
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 
 /**

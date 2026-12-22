@@ -1,8 +1,8 @@
 package com.fadlurahmanfdev.example.domain.runner
 
-import com.fadlurahmanfdev.crypto_vault.api.ecdsa.CryptoVaultECDSA
-import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
-import com.fadlurahmanfdev.crypto_vault.api.rsa.CryptoVaultRSAPSS
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa.CryptoVaultECDSA
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultED25519
+import com.fadlurahmanfdev.crypto_vault.api.unknown.rsa.CryptoVaultRSAPSS
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 
 /** One signature scheme, as the best-practice signing example needs it. The flow is the same for every scheme. */

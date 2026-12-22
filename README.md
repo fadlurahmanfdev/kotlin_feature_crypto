@@ -630,6 +630,21 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 
 This release changes AES, RSA, EC, Ed25519 and X25519, and it is not source compatible. **Data that 3.x made with AES cannot be read by 4.0.0**, and neither can ECIES data (`CryptoVaultEC.encrypt`) or data that 3.x encrypted with RSA. Read it with 3.x, then encrypt it again with 4.0.0 before you update the library. Keystore RSA keys that 3.x made cannot be used by 4.0.0 (`KEY_TYPE_MISMATCH`). `CryptoVaultX25519` changes: see [X25519](#x25519-1). HPKE is new in this release.
 
+### Packages
+
+Public classes moved into new packages, so change your imports. `unknown` means the example for that algorithm is not tested yet. Its package will change when it is.
+
+| Classes | New package |
+|---|---|
+| `CryptoVaultAES`, `CryptoVaultAESAndroidKeyStore` | `com.fadlurahmanfdev.crypto_vault.api.encryption` |
+| `CryptoVaultED25519`, `CryptoVaultED25519AndroidKeyStore` | `com.fadlurahmanfdev.crypto_vault.api.signing` |
+| `CryptoVaultHPKE` | `com.fadlurahmanfdev.crypto_vault.api.hybrid` |
+| `CryptoVaultP256*`, `CryptoVaultX25519*` | `com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh` |
+| `CryptoVaultECDSA*` | `com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa` |
+| `CryptoVaultRSAOAEP*`, `CryptoVaultRSAPSS*` | `com.fadlurahmanfdev.crypto_vault.api.unknown.rsa` |
+
+`CryptoVaultKeyManager` and `CryptoVaultCertificateManager` stay in `com.fadlurahmanfdev.crypto_vault.api`.
+
 ### AES
 
 ```kotlin

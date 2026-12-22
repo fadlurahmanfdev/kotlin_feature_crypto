@@ -2,8 +2,8 @@ package com.fadlurahmanfdev.example.domain.runner
 
 import android.content.Context
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
-import com.fadlurahmanfdev.crypto_vault.api.ecdsa.CryptoVaultECDSA
-import com.fadlurahmanfdev.crypto_vault.api.ecdsa.CryptoVaultECDSAAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa.CryptoVaultECDSA
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa.CryptoVaultECDSAAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.example.data.ExampleResult
