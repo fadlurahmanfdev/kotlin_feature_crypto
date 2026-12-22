@@ -1,6 +1,6 @@
 package com.fadlurahmanfdev.example.domain.runner
 
-import com.fadlurahmanfdev.crypto_vault.api.hpke.CryptoVaultHPKE
+import com.fadlurahmanfdev.crypto_vault.api.hybrid.CryptoVaultHPKE
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import com.fadlurahmanfdev.example.data.ExampleResult

@@ -1,8 +1,8 @@
 package com.fadlurahmanfdev.crypto_vault
 
 import android.annotation.SuppressLint
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultP256AndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultED25519AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultP256AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import org.junit.Assert.assertEquals

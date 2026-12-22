@@ -4,9 +4,9 @@ import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
-import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultP256
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultP256AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAES
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultP256
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultP256AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.example.data.ExampleResult

@@ -1,6 +1,6 @@
 package com.fadlurahmanfdev.example.domain
 
-import com.fadlurahmanfdev.crypto_vault.api.ecdsa.CryptoVaultECDSA
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa.CryptoVaultECDSA
 import com.fadlurahmanfdev.example.domain.contract.EcdsaDerContract
 import com.fadlurahmanfdev.example.domain.contract.HpkeContract
 import com.fadlurahmanfdev.example.domain.contract.ExampleLabels

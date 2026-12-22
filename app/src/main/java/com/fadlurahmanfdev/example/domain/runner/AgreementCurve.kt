@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.example.domain.runner
 
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultP256
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultX25519
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultP256
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import com.fadlurahmanfdev.example.domain.contract.P256Point
 

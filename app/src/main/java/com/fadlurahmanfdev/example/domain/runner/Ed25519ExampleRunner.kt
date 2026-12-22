@@ -2,8 +2,8 @@ package com.fadlurahmanfdev.example.domain.runner
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519
-import com.fadlurahmanfdev.crypto_vault.api.ed25519.CryptoVaultED25519AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultED25519
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
 

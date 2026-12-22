@@ -2,9 +2,9 @@ package com.fadlurahmanfdev.example.domain.runner
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import com.fadlurahmanfdev.crypto_vault.api.aes.CryptoVaultAES
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultX25519
-import com.fadlurahmanfdev.crypto_vault.api.ecdh.CryptoVaultX25519AndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAES
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultX25519
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
 import com.fadlurahmanfdev.example.domain.contract.withEphemeralKey
