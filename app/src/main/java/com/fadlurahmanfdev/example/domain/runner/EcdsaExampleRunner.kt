@@ -1,11 +1,7 @@
 package com.fadlurahmanfdev.example.domain.runner
 
-import android.content.Context
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
-import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa.CryptoVaultECDSA
-import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa.CryptoVaultECDSAAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
-import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSAAndroidKeyStore
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
 
@@ -17,7 +13,6 @@ class EcdsaExampleRunner(
     private val cryptoVaultECDSA: CryptoVaultECDSA = CryptoVaultECDSA.create(),
     private val cryptoVaultECDSAAndroidKeyStore: CryptoVaultECDSAAndroidKeyStore =
         CryptoVaultECDSAAndroidKeyStore.create(),
-    private val keyManager: CryptoVaultKeyManager = CryptoVaultKeyManager.create(),
 ) {
     private val message = "Transfer 10 to account 42"
     fun runSignAndVerify(): ExampleResult = scenario("ECDSA sign and verify") {
@@ -62,13 +57,12 @@ class EcdsaExampleRunner(
         )
     }
 
-    fun runKeyStoreSignAndVerify(appContext: Context): ExampleResult =
+    fun runKeyStoreSignAndVerify(): ExampleResult =
         scenario("ECDSA Keystore sign and verify") {
             val alias = "ecdsa_example"
             val data = message.toByteArray()
             if (cryptoVaultECDSAAndroidKeyStore.isKeyExist(alias)) cryptoVaultECDSAAndroidKeyStore.deleteKey(alias)
-            val protection = KeyProtection(strongBoxBacked = keyManager.isStrongBoxSupported(appContext))
-            val publicKey = cryptoVaultECDSAAndroidKeyStore.generateKey(alias, ECKeyOptions(protection = protection))
+            val publicKey = cryptoVaultECDSAAndroidKeyStore.generateKey(alias)
             val signature = cryptoVaultECDSAAndroidKeyStore.sign(alias, data)
             listOf(
                 ResultLine("message", message),

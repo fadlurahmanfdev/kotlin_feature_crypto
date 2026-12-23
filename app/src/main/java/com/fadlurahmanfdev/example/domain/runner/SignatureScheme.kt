@@ -1,6 +1,6 @@
 package com.fadlurahmanfdev.example.domain.runner
 
-import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa.CryptoVaultECDSA
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultRSAPSS
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair

@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa
+package com.fadlurahmanfdev.crypto_vault.api.signing
 
 import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
