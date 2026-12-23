@@ -35,21 +35,31 @@ class AesBestPracticeRunner(
             val opened = AeadContract.open(aes, key, keyId, label, "note-1", payload)!!
             log.add("opened", String(opened))
 
-            // Each line below changes one thing. All of them must be rejected.
-            fun open(
-                openKey: ByteArray = key,
-                openKeyId: String = keyId,
-                openLabel: String = label,
-                recordId: String = "note-1",
-                data: ByteArray = payload,
-            ) = (AeadContract.open(aes, openKey, openKeyId, openLabel, recordId, data) != null).verdict()
-            log.add("wrong record ID", open(recordId = "note-2"))
-            log.add("other flow label", open(openLabel = ExampleLabels.SESSION))
-            log.add("other key ID", open(openKeyId = "key-2"))
-            log.add("wrong key", open(openKey = aes.generateKey()))
-            log.add("unknown version", open(data = payload.copyOf().also { it[0] = 2 }))
-            log.add("short payload", open(data = payload.copyOf(5)))
-            log.add("changed byte", open(data = payload.copyOf().also { it[it.lastIndex] = (it.last() + 1).toByte() }))
+            // Each open below changes one thing. All of them must be rejected.
+            val wrongRecordId = AeadContract.open(aes, key, keyId, label, "note-2", payload)
+            log.add("wrong record ID", (wrongRecordId != null).verdict())
+
+            val otherLabel = AeadContract.open(aes, key, keyId, ExampleLabels.SESSION, "note-1", payload)
+            log.add("other flow label", (otherLabel != null).verdict())
+
+            val otherKeyId = AeadContract.open(aes, key, "key-2", label, "note-1", payload)
+            log.add("other key ID", (otherKeyId != null).verdict())
+
+            val wrongKey = AeadContract.open(aes, aes.generateKey(), keyId, label, "note-1", payload)
+            log.add("wrong key", (wrongKey != null).verdict())
+
+            val otherVersion = payload.copyOf()
+            otherVersion[0] = 2
+            val unknownVersion = AeadContract.open(aes, key, keyId, label, "note-1", otherVersion)
+            log.add("unknown version", (unknownVersion != null).verdict())
+
+            val shortPayload = AeadContract.open(aes, key, keyId, label, "note-1", payload.copyOf(5))
+            log.add("short payload", (shortPayload != null).verdict())
+
+            val changed = payload.copyOf()
+            changed[changed.lastIndex] = (changed.last() + 1).toByte()
+            val changedByte = AeadContract.open(aes, key, keyId, label, "note-1", changed)
+            log.add("changed byte", (changedByte != null).verdict())
 
             log.add("messages with this key", "${counter.used} of ${MessageCounter.DEFAULT_LIMIT}, then rotate")
             log.lines
@@ -68,25 +78,32 @@ class AesBestPracticeRunner(
                 AeadContract.seal(aes, key, keyId, label, "file-1", chunk, AeadContract.chunkExtra(index, index == chunks.lastIndex))
             }
 
-            fun reassemble(parts: List<ByteArray>): String {
-                val opened = parts.mapIndexed { index, part ->
-                    AeadContract.open(aes, key, keyId, label, "file-1", part, AeadContract.chunkExtra(index, index == parts.lastIndex))
-                        ?: return "rejected"
-                }
-                return if (opened.fold(ByteArray(0)) { all, chunk -> all + chunk }.contentEquals(data)) "accepted" else "rejected"
-            }
-
             val log = DemoLog()
             log.add("data", "$DATA_BYTES bytes in ${chunks.size} chunks of up to $CHUNK_BYTES bytes")
             log.add("aad extra", "chunk index | final flag")
-            log.add("all chunks", reassemble(sealed))
-            log.add("last chunk dropped", reassemble(sealed.dropLast(1)))
-            log.add("chunks reordered", reassemble(listOf(sealed[1], sealed[0]) + sealed.drop(2)))
-            log.add("chunk repeated", reassemble(listOf(sealed[0], sealed[0]) + sealed.drop(2)))
+            log.add("all chunks", reassemble(key, data, sealed))
+            log.add("last chunk dropped", reassemble(key, data, sealed.dropLast(1)))
+            log.add("chunks reordered", reassemble(key, data, listOf(sealed[1], sealed[0]) + sealed.drop(2)))
+            log.add("chunk repeated", reassemble(key, data, listOf(sealed[0], sealed[0]) + sealed.drop(2)))
             log.lines
         } finally {
             key.fill(0)
         }
+    }
+
+    /** Opens the chunks in order and joins them. */
+    private fun reassemble(
+        key: ByteArray,
+        data: ByteArray,
+        parts: List<ByteArray>,
+    ): String {
+        var joined = ByteArray(0)
+        for ((index, part) in parts.withIndex()) {
+            val extra = AeadContract.chunkExtra(index, index == parts.lastIndex)
+            val opened = AeadContract.open(aes, key, keyId, label, "file-1", part, extra) ?: return "rejected"
+            joined += opened
+        }
+        return joined.contentEquals(data).verdict()
     }
 
     private companion object {
