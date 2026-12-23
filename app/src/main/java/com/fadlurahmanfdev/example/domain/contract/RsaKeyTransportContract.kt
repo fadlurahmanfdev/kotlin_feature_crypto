@@ -31,7 +31,7 @@ object RsaKeyTransportContract {
     ): ByteArray {
         val dataKey = aes.generateKey()
         try {
-            val wrapped = oaep.wrapKey(publicKey, dataKey)
+            val wrapped = oaep.encrypt(publicKey, dataKey)
             val aesPayload = aes.encrypt(dataKey, plainText, AeadContract.aad(label, keyId, recordId))
             return PayloadHeader.write(keyId) + wrapped + aesPayload
         } finally {

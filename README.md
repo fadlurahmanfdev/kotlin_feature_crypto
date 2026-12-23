@@ -49,8 +49,8 @@ suspend fun encryptNote(text: String): ByteArray =
 |---|---|
 | Encrypt data with a key that never leaves the device | `CryptoVaultAESAndroidKeyStore` |
 | Encrypt data with a key I store myself | `CryptoVaultAES` |
-| Encrypt to someone's public key | `CryptoVaultHPKE` (best), or `CryptoVaultRSAOAEP` to wrap a key and `CryptoVaultAES` to encrypt the data |
-| Unwrap a key that was wrapped for my RSA key, with a key that never leaves the device | `CryptoVaultRSAOAEPAndroidKeyStore` |
+| Encrypt to someone's public key | `CryptoVaultHPKE` (best), or `CryptoVaultRSAOAEP` to encrypt an AES key and `CryptoVaultAES` to encrypt the data |
+| Decrypt a message that was encrypted for my RSA key, with a key that never leaves the device | `CryptoVaultRSAOAEPAndroidKeyStore` |
 | Sign data on this device | `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore` or `CryptoVaultED25519AndroidKeyStore` |
 | Check a signature from anyone | `CryptoVaultECDSA`, `CryptoVaultRSAPSS` or `CryptoVaultED25519` |
 | Agree on one shared key with a peer | `CryptoVaultX25519` (works on every Android version), or `CryptoVaultP256` when the peer needs P-256, or the private key must live in StrongBox or in Keystore on Android 12. Both have a Keystore class (`deriveAESKey`) |
@@ -67,21 +67,21 @@ Create each vault with `ClassName.create()`.
 
 | Class | Keys | Operations |
 |---|---|---|
-| `api.aes.CryptoVaultAES` | yours | `generateKey`, `encrypt`, `decrypt` |
-| `api.aes.CryptoVaultAESAndroidKeyStore` | Keystore | `generateKey`, `encrypt`, `decrypt` |
-| `api.rsa.CryptoVaultRSAOAEP` | yours | `generateKey`, `wrapKey`, `unwrapKey` |
-| `api.rsa.CryptoVaultRSAOAEPAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `wrapKey`, `unwrapKey` |
-| `api.rsa.CryptoVaultRSAPSS` | yours | `generateKey`, `sign`, `verify` |
-| `api.rsa.CryptoVaultRSAPSSAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
-| `api.ecdsa.CryptoVaultECDSA` | yours | `generateKey`, `sign`, `verify` |
-| `api.ecdsa.CryptoVaultECDSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
-| `api.ecdh.CryptoVaultP256` | yours | `generateKey`, `deriveAESKey` |
-| `api.ecdh.CryptoVaultP256AndroidKeyStore` | Keystore (API 31) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
-| `api.ecdh.CryptoVaultX25519` | yours | `generateKey`, `derivePublicKey`, `deriveAESKey` |
-| `api.ecdh.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
-| `api.ed25519.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify` |
-| `api.ed25519.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
-| `api.hpke.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt` |
+| `api.encryption.CryptoVaultAES` | yours | `generateKey`, `encrypt`, `decrypt` |
+| `api.encryption.CryptoVaultAESAndroidKeyStore` | Keystore | `generateKey`, `encrypt`, `decrypt` |
+| `api.unknown.rsa.CryptoVaultRSAOAEP` | yours | `generateKey`, `encrypt`, `decrypt` |
+| `api.unknown.rsa.CryptoVaultRSAOAEPAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `encrypt`, `decrypt` |
+| `api.unknown.rsa.CryptoVaultRSAPSS` | yours | `generateKey`, `sign`, `verify` |
+| `api.unknown.rsa.CryptoVaultRSAPSSAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
+| `api.unknown.ecdsa.CryptoVaultECDSA` | yours | `generateKey`, `sign`, `verify` |
+| `api.unknown.ecdsa.CryptoVaultECDSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
+| `api.unknown.ecdh.CryptoVaultP256` | yours | `generateKey`, `deriveAESKey` |
+| `api.unknown.ecdh.CryptoVaultP256AndroidKeyStore` | Keystore (API 31) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
+| `api.unknown.ecdh.CryptoVaultX25519` | yours | `generateKey`, `derivePublicKey`, `deriveAESKey` |
+| `api.unknown.ecdh.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
+| `api.signing.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify` |
+| `api.signing.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
+| `api.hybrid.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt` |
 | `api.CryptoVaultKeyManager` | Keystore | `isStrongBoxSupported`, `isKeyExist`, `deleteKey` |
 | `api.CryptoVaultCertificateManager` | Keystore | `getCertificate`, `getCertificateChain`, `getCertificateAlias` |
 
@@ -146,7 +146,7 @@ Any server or app can work with the bytes the library gives, with a standard lib
 | HPKE X-Wing | 1216 raw bytes | 32-byte seed | |
 
 - **AES:** AES-256-GCM only, with a 12-byte nonce and a 16-byte tag. The nonce is made for you. `encrypt` returns one payload: `[12-byte nonce][cipher text][16-byte tag]`, which any AES-256-GCM library can open. Keep the whole payload. `decrypt` takes it back with the same `aadBytes`. One message holds at most 16 MiB. A version or a key ID in front of the payload is your own contract.
-- **RSA:** OAEP to wrap a key and PSS to sign, only. PKCS#1 v1.5 is not supported. See [RSA](#rsa) for the exact settings, so the other side can match them.
+- **RSA:** OAEP to encrypt a short message (usually an AES key) and PSS to sign, only. PKCS#1 v1.5 is not supported. See [RSA](#rsa) for the exact settings, so the other side can match them.
 - **ECDSA and ECDH (P-256):** only X.509 public keys on the NIST P-256 curve are accepted. A key on another curve, a compressed point, extra bytes or a point that is not on the curve gives `INVALID_KEY`. See [ECDSA (P-256)](#ecdsa-p-256) and [ECDH (P-256)](#ecdh-p-256) for the exact settings, so the other side can match them.
 - **`deriveAESKey`:** key agreement followed by HKDF-SHA256, returning 32 bytes. You pass the HKDF `infoBytes` and `saltBytes`, and the library uses them as they are. `infoBytes` is your app's own description of what the key is for, such as a label, both public keys in a fixed order and the purpose. Both sides must pass the same bytes, or they get different keys. The raw shared secret is never returned.
 
@@ -223,23 +223,23 @@ How to use AES safely:
 Use RSA when a peer requires it. Prefer [HPKE](#hpke) to encrypt, and [Ed25519](#ed25519) or [ECDSA](#ecdsa-p-256) to sign, when both sides support them. RSA is split by job, and a key has one job only: `CryptoVaultRSAOAEP` and `CryptoVaultRSAOAEPAndroidKeyStore` encrypt and decrypt, `CryptoVaultRSAPSS` and `CryptoVaultRSAPSSAndroidKeyStore` sign and verify. Never use one key for both.
 
 ```kotlin
-// Wrap a key for a recipient, who holds the private key in Android Keystore
+// Encrypt a key for a recipient, who holds the private key in Android Keystore
 val keyStore = CryptoVaultRSAOAEPAndroidKeyStore.create()
 val publicKey = keyStore.generateKey("rsa-decrypt")                  // 3072 bits, 2048 if the device cannot
 val info = keyStore.getKeyInfo("rsa-decrypt")                        // real size and protection level
 val aes = CryptoVaultAES.create()
 val dataKey = aes.generateKey()                                      // 32 random bytes, new for every message
-val wrapped = CryptoVaultRSAOAEP.create().wrapKey(publicKey, dataKey) // as long as the modulus
+val wrapped = CryptoVaultRSAOAEP.create().encrypt(publicKey, dataKey) // as long as the modulus
 val sealed = aes.encrypt(dataKey, "secret".toByteArray(), aadBytes = "com.example.login/v1/key-17".toByteArray())
 // Send wrapped + sealed in a layout that you and the recipient agree on. Then the recipient:
-val recoveredKey = keyStore.unwrapKey("rsa-decrypt", wrapped)
+val recoveredKey = keyStore.decrypt("rsa-decrypt", wrapped)
 val plain = aes.decrypt(recoveredKey, sealed, aadBytes = "com.example.login/v1/key-17".toByteArray())
 
 // A key held by your app
 val rsa = CryptoVaultRSAOAEP.create()
 val pair = rsa.generateKey()                                         // 3072 bits; 2048 and 4096 are also allowed
-val box = rsa.wrapKey(pair.publicKeyBytes, dataKey)
-val opened = rsa.unwrapKey(pair.privateKeyBytes, box)
+val box = rsa.encrypt(pair.publicKeyBytes, dataKey)
+val opened = rsa.decrypt(pair.privateKeyBytes, box)
 
 // Sign in the Keystore, verify anywhere
 val signer = CryptoVaultRSAPSSAndroidKeyStore.create()
@@ -251,26 +251,26 @@ val ok = CryptoVaultRSAPSS.create().verify(signingKey, signed, signature)
 
 Generating an RSA key takes seconds on a phone. Do it once, off the main thread.
 
-**Wrapping a key.** RSA does not encrypt your data. It wraps a small secret, such as a 32-byte AES key. Make a new random key for every message, encrypt the data with `CryptoVaultAES`, and wrap the key with `wrapKey`. How you pack the wrapped key and the AES payload, for example `wrapped key | AES payload`, and what you put in the AES `aadBytes`, is your contract with the other side. The library returns only the wrapped bytes. The other side must use these settings:
+**Encrypting a message.** RSA-OAEP can only encrypt a short message, so the usual use is a new random 32-byte AES key for every message: encrypt the data with `CryptoVaultAES`, and encrypt the key with `encrypt`. How you pack the encrypted key and the AES payload, for example `encrypted key | AES payload`, and what you put in the AES `aadBytes`, is your contract with the other side. The library returns only the encrypted bytes. The other side must use these settings:
 
 | Item | Value |
 |---|---|
-| Wrap | `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`, OAEP hash SHA-256, MGF1 hash **SHA-1**, empty label |
-| Size of the wrapped key | Exactly the size of the modulus: 384 bytes for a 3072-bit key, 256 bytes for a 2048-bit key |
-| Most that can be wrapped | The size of the modulus minus 66 bytes: 190 bytes for 2048 bits, 318 for 3072 bits. More gives `INVALID_ARGUMENT` |
+| Encrypt | `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`, OAEP hash SHA-256, MGF1 hash **SHA-1**, empty label |
+| Size of the encrypted bytes | Exactly the size of the modulus: 384 bytes for a 3072-bit key, 256 bytes for a 2048-bit key |
+| Most that can be encrypted | The size of the modulus minus 66 bytes: 190 bytes for 2048 bits, 318 for 3072 bits. More gives `INVALID_ARGUMENT` |
 
-MGF1 uses SHA-1 because every Android Keystore supports it, so software keys and Keystore keys open each other's wrapped keys. In Java the recipient writes it like this:
+MGF1 uses SHA-1 because every Android Keystore supports it, so software keys and Keystore keys decrypt each other's bytes. In Java the recipient writes it like this:
 
 ```java
 OAEPParameterSpec oaep = new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT);
 Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
 cipher.init(Cipher.DECRYPT_MODE, privateKey, oaep);
-byte[] dataKey = cipher.doFinal(wrappedKey); // then open the AES payload with it
+byte[] message = cipher.doFinal(encrypted); // for example the AES key, then open the AES payload with it
 ```
 
-- OAEP is random: two wraps of the same key give different bytes.
-- Every failure to unwrap gives `INTEGRITY_CHECK_FAILED` with the same message: a wrong key, a changed byte and a wrong length. Do not tell the sender why it failed, and rate-limit repeated failures. A key that cannot be used now (`KEY_PERMANENTLY_INVALIDATED`, `USER_NOT_AUTHENTICATED`) is reported as it is, because that does not depend on the input.
-- Check the length of the unwrapped key in your own code before you use it, for example that it is 32 bytes.
+- OAEP is random: two encryptions of the same input give different bytes.
+- Every failure to decrypt gives `INTEGRITY_CHECK_FAILED` with the same message: a wrong key, a changed byte and a wrong length. Do not tell the sender why it failed, and rate-limit repeated failures. A key that cannot be used now (`KEY_PERMANENTLY_INVALIDATED`, `USER_NOT_AUTHENTICATED`) is reported as it is, because that does not depend on the input.
+- When the message is an AES key, check its length in your own code before you use it: it must be 32 bytes.
 - RSA does not give forward secrecy, does not say who sent a message, does not stop replay and does not hide the length. Rotate keys, and put a message ID in the `aadBytes` of the AES payload.
 
 **Signatures.** The scheme is RSASSA-PSS with SHA-256, MGF1 with SHA-256 and a 32-byte salt, over exactly the bytes you pass. The signature is as long as the modulus. In Java the other side verifies with `Signature.getInstance("RSASSA-PSS")` and `new PSSParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, 32, 1)`.
@@ -284,7 +284,7 @@ byte[] dataKey = cipher.doFinal(wrappedKey); // then open the AES payload with i
 
 - A public key must be 2048 to 4096 bits with the exponent 65537. Anything else gives `INVALID_KEY`, for a key you pass in and for a key from the other side. Get the public key over a channel that you trust. Never take it from the message that you verify.
 - `RSAKeyOptions(keySize = 3072, fallbackKeySize = 2048)` is the default. The Keystore tries 3072 bits first. If the device cannot make that key (StrongBox makes 2048-bit RSA keys only), it makes a 2048-bit key. Set `fallbackKeySize = null` to fail instead. The library never goes below 2048 bits. Read the real size and the protection level with `getKeyInfo` and send them with the public key, so the other side can apply its policy.
-- A Keystore key made by `CryptoVaultRSAOAEPAndroidKeyStore` can only unwrap. A key made by `CryptoVaultRSAPSSAndroidKeyStore` can only sign. Using an alias with the wrong class gives `KEY_TYPE_MISMATCH`.
+- A Keystore key made by `CryptoVaultRSAOAEPAndroidKeyStore` can only decrypt. A key made by `CryptoVaultRSAPSSAndroidKeyStore` can only sign. Using an alias with the wrong class gives `KEY_TYPE_MISMATCH`.
 - `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken. Call `deleteKey` first when you want to replace a key.
 - A Keystore key is lost when the app is reinstalled or the device is restored. Never keep data that it protects as the only copy, and plan how to register a new public key.
 
@@ -471,9 +471,9 @@ Test vector, to check another implementation. The key is the seed and public key
 The library does not know who is the sender and who is the responder, and it does not know whether a key is a one-time key or a long-lived one. Your app decides both.
 
 - Every `generateKey` makes a key that you can use once and drop, or keep. The same call serves both.
-- Every call takes only what it needs. Calls that need only the public key (`verify`, `wrapKey`, `encrypt` in HPKE) take public key bytes. Calls that need the private key take private key bytes, or a key pair for HPKE `decrypt` and ECDH `deriveAESKey`.
+- Every call takes only what it needs. Calls that need only the public key (`verify`, `encrypt`) take public key bytes. Calls that need the private key take private key bytes, or a key pair for HPKE `decrypt` and ECDH `deriveAESKey`.
 - Any party can call any method. For ECDH and X25519, both sides call `deriveAESKey` with their own key and the peer's public key, and get the same key.
-- A Keystore class works on the key under your alias. To check a peer's signature, or wrap a key for a peer, call the software class with the peer's public key bytes.
+- A Keystore class works on the key under your alias. To check a peer's signature, or encrypt for a peer, call the software class with the peer's public key bytes.
 
 ### Keep only the private key
 
@@ -735,11 +735,11 @@ val plain = rsa.decrypt(pair.privateKeyBytes, cipher)
 val signature = rsa.sign(pair.privateKeyBytes, data)
 val ok = rsa.verify(pair.publicKeyBytes, data, signature)
 
-// 4.0.0: two classes. RSA wraps a key, and AES encrypts the data
+// 4.0.0: two classes. RSA encrypts a key, and AES encrypts the data
 val dataKey = aes.generateKey()
-val wrapped = CryptoVaultRSAOAEP.create().wrapKey(pair.publicKeyBytes, dataKey)
+val wrapped = CryptoVaultRSAOAEP.create().encrypt(pair.publicKeyBytes, dataKey)
 val sealed = aes.encrypt(dataKey, data)
-val recovered = CryptoVaultRSAOAEP.create().unwrapKey(pair.privateKeyBytes, wrapped)
+val recovered = CryptoVaultRSAOAEP.create().decrypt(pair.privateKeyBytes, wrapped)
 val plain = aes.decrypt(recovered, sealed)
 val signature = CryptoVaultRSAPSS.create().sign(signingPair.privateKeyBytes, data)
 val ok = CryptoVaultRSAPSS.create().verify(signingPair.publicKeyBytes, data, signature)
@@ -747,7 +747,7 @@ val ok = CryptoVaultRSAPSS.create().verify(signingPair.publicKeyBytes, data, sig
 
 What changed:
 
-- **`encrypt` and `decrypt` are replaced by `wrapKey` and `unwrapKey`.** RSA no longer encrypts your data. It wraps a small secret, at most the size of the modulus minus 66 bytes (190 bytes for 2048 bits), such as a new AES-256 key. Encrypt the data with `CryptoVaultAES`, and pack the wrapped key and the AES payload in a layout that you and the other side agree on. **3.x ciphertext cannot be opened by 4.0.0.** The settings the other side must use are in [RSA](#rsa).
+- **`encrypt` and `decrypt` keep their names but take a short message only.** RSA no longer encrypts your data. It encrypts at most the size of the modulus minus 66 bytes (190 bytes for 2048 bits), such as a new AES-256 key. Longer input gives `INVALID_ARGUMENT`. Encrypt the data with `CryptoVaultAES`, and pack the encrypted key and the AES payload in a layout that you and the other side agree on. **3.x ciphertext cannot be opened by 4.0.0.** The settings the other side must use are in [RSA](#rsa).
 - `sign` and `verify` sign exactly the bytes you pass. The library adds no label or context. What the bytes hold is your contract with the verifier.
 - `RSAEncryptionPadding`, `RSASignaturePadding` and PKCS#1 v1.5 are gone, for encryption and for signatures. OAEP (SHA-256, MGF1 with SHA-1) and PSS (SHA-256, MGF1 with SHA-256, 32-byte salt) are the only schemes.
 - One key has one job. A 3.x Keystore key could encrypt and sign; 4.0.0 Keystore keys cannot. Make a key for each job with a different alias.
@@ -763,7 +763,7 @@ What changed:
 
 - `deriveAESKey` takes `privateKeyBytes`, `peerPublicKeyBytes`, `infoBytes`, then `saltBytes`. The salt moved to the end and is optional. `infoBytes` may be empty. The Keystore class takes the alias first, in the same order.
 - `CryptoVaultX25519AndroidKeyStore.generateKey` takes `X25519KeyOptions` instead of `KeyProtection`, and throws `KEY_ALREADY_EXISTS` when the alias is taken. It no longer replaces a key. Call `deleteKey` first.
-- The package changed from `api.x25519` to `api.ecdh`, next to `CryptoVaultP256`. Change your imports. The class names are the same.
+- The package changed from `api.x25519` to `api.unknown.ecdh`, next to `CryptoVaultP256`. Change your imports. The class names are the same.
 - New: `derivePublicKey` and `getKeyInfo`.
 - A peer key that is not 32 bytes, or that is of small order, gives `INVALID_KEY`.
 

@@ -40,14 +40,14 @@ class RsaBestPracticeRunner(
                 openKeyId: String = keyId,
                 openRecordId: String = recordId,
             ) = RsaKeyTransportContract.open(
-                aes, { oaep.unwrapKey(privateKey, it) }, modulusBytes, openKeyId, label, openRecordId, data,
+                aes, { oaep.decrypt(privateKey, it) }, modulusBytes, openKeyId, label, openRecordId, data,
             )
 
             fun changed(index: Int) = payload.copyOf().also { it[index] = (it[index] + 1).toByte() }
             val headerBytes = PayloadHeader.write(keyId).size
             // A well-formed payload that wraps a 16-byte key: the length check after unwrapping must catch it.
             val shortKey = aes.generateKey().copyOf(SHORT_KEY_BYTES)
-            val shortKeyPayload = PayloadHeader.write(keyId) + oaep.wrapKey(key.publicKeyBytes, shortKey) + ByteArray(NONCE_AND_TAG_BYTES)
+            val shortKeyPayload = PayloadHeader.write(keyId) + oaep.encrypt(key.publicKeyBytes, shortKey) + ByteArray(NONCE_AND_TAG_BYTES)
 
             listOf(
                 ResultLine("contract", "version | key ID | wrapped key (modulus length) | AES payload"),

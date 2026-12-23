@@ -12,11 +12,11 @@ import javax.crypto.spec.PSource
 
 /**
  * RSA-OAEP (RFC 8017) with SHA-256, MGF1 with SHA-1 (the only MGF1 digest that every Android Keystore
- * accepts) and an empty label. It wraps a small secret, such as an AES key, and nothing else: no payload
- * layout, no version and no label. What the caller does with the wrapped bytes is the caller's contract.
- * Software and Keystore keys share this code.
+ * accepts) and an empty label. It encrypts a short message and nothing else: no payload layout, no version and
+ * no label. What the caller does with the bytes is the caller's contract. Software and Keystore keys share this
+ * code.
  *
- * Any failure to unwrap ends in the same exception, so a caller cannot tell which check failed.
+ * Any failure to decrypt ends in the same exception, so a caller cannot tell which check failed.
  */
 internal object RsaOaepOps {
     private const val TRANSFORMATION = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"
@@ -24,24 +24,24 @@ internal object RsaOaepOps {
     private const val PADDING_BYTES = 2
     private const val OPEN_FAILED = "Failed to decrypt with RSA"
 
-    /** The most that OAEP can wrap: the modulus size minus twice the hash size minus 2 (RFC 8017, section 7.1.1). */
+    /** The most that OAEP can encrypt: the modulus size minus twice the hash size minus 2 (RFC 8017, section 7.1.1). */
     fun maxInputBytes(modulusBytes: Int): Int = modulusBytes - 2 * HASH_BYTES - PADDING_BYTES
 
-    fun wrap(
+    fun encrypt(
         publicKey: RSAPublicKey,
-        keyBytes: ByteArray,
+        plainTextBytes: ByteArray,
     ): ByteArray {
         val max = maxInputBytes(RsaKeys.modulusBytes(publicKey))
-        if (keyBytes.size > max) {
+        if (plainTextBytes.size > max) {
             throw CryptoVaultException(
                 CryptoVaultErrorCode.INVALID_ARGUMENT,
-                "RSA-OAEP can wrap at most $max bytes with this key, but keyBytes is ${keyBytes.size} bytes. " +
-                    "Wrap a key, and encrypt your data with that key.",
+                "RSA-OAEP can encrypt at most $max bytes with this key, but plainTextBytes is " +
+                    "${plainTextBytes.size} bytes.",
             )
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, publicKey, oaepSpec())
-        return cipher.doFinal(keyBytes)
+        return cipher.doFinal(plainTextBytes)
     }
 
     /**
@@ -53,16 +53,16 @@ internal object RsaOaepOps {
      * because it would tell which check failed.
      */
     @Suppress("SwallowedException")
-    fun unwrap(
+    fun decrypt(
         privateKey: PrivateKey,
         modulusBytes: Int,
-        wrappedKeyBytes: ByteArray,
+        encryptedBytes: ByteArray,
     ): ByteArray {
-        if (wrappedKeyBytes.size != modulusBytes) throw openFailed()
+        if (encryptedBytes.size != modulusBytes) throw openFailed()
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, privateKey, oaepSpec())
-            return cipher.doFinal(wrappedKeyBytes)
+            return cipher.doFinal(encryptedBytes)
         } catch (e: Exception) {
             throw if (isKeyStateFailure(e)) e else openFailed()
         }
