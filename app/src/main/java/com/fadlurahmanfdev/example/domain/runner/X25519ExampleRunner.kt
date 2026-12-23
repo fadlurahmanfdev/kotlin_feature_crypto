@@ -7,7 +7,6 @@ import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
-import com.fadlurahmanfdev.example.domain.contract.withEphemeralKey
 
 /**
  * Flow only: X25519 and HKDF give both sides the same AES key, and AES-GCM encrypts with it. What `info` and `aad`
@@ -47,28 +46,25 @@ class X25519ExampleRunner(
         )
     }
 
-    /**
-     * Best practice: the sample contract deletes the Keystore key when the block ends, also when it fails. The
-     * library only makes the key (`generateKey`) and deletes it (`deleteKey`).
-     */
+    /** Best practice for a one-time key: delete it when you are done, also when the code throws. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun runEphemeralKeyStoreKey(): ExampleResult = scenario("Best practice: X25519 one-time Keystore key") {
-        val peer = x25519.generateKey()
-        var usedAlias = ""
+        val alias = "x25519_one_time_example"
+        if (x25519KeyStore.isKeyExist(alias)) x25519KeyStore.deleteKey(alias)
+        val publicKey = x25519KeyStore.generateKey(alias)
         val deviceKey =
-            withEphemeralKey(
-                generate = { x25519KeyStore.generateKey(it) },
-                delete = x25519KeyStore::deleteKey,
-            ) { alias, publicKey ->
-                usedAlias = alias
+            try {
+                val peer = x25519.generateKey()
                 val peerKey = x25519.deriveAESKey(peer.privateKeyBytes, publicKey, info)
                 val key = x25519KeyStore.deriveAESKey(alias, peer.publicKeyBytes, info)
                 check(peerKey.contentEquals(key)) { "The two keys must match" }
                 key
+            } finally {
+                x25519KeyStore.deleteKey(alias)
             }
         listOf(
             ResultLine("derived key", deviceKey.base64()),
-            ResultLine("key still in Keystore", x25519KeyStore.isKeyExist(usedAlias).toString()),
+            ResultLine("key still in Keystore", x25519KeyStore.isKeyExist(alias).toString()),
         )
     }
 
