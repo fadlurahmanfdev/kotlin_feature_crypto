@@ -48,8 +48,8 @@ jobs:
           nvd_api_key: ${{ secrets.NVD_API_KEY }}
 
       # The NVD database is large. Keep it between runs so only the changes are downloaded.
-      - name: Cache vulnerability database
-        uses: actions/cache@v6
+      - name: Restore vulnerability database
+        uses: actions/cache/restore@v6
         with:
           path: ~/.gradle/dependency-check-data
           key: dependency-check-data-${{ github.run_id }}
@@ -58,6 +58,14 @@ jobs:
 
       - name: Run OWASP dependency check
         run: ./gradlew :crypto_vault:dependencyCheckAnalyze
+
+      # actions/cache would save only after a green run, so a failed scan would throw away its download.
+      - name: Save vulnerability database
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.gradle/dependency-check-data
+          key: dependency-check-data-${{ github.run_id }}-${{ github.run_attempt }}
 
       # The plugin writes the reports before it fails the build, so this also runs when the scan found
       # CVSS >= 7.0. A failed upload fails the job and so blocks a release: fix the setup, see DEVELOPMENT.md.
