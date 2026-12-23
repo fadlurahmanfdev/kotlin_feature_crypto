@@ -62,6 +62,10 @@ internal object X25519KeyStore {
     ): ByteArray {
         val pair = keyPair(alias)
         val peer = Keys.publicKey("XDH", Curve25519.x25519Encoded(peerPublicKeyBytes))
+        // Keystore refuses a small-order key with a generic error, so it is checked before Keystore sees it.
+        if (Curve25519.isUnsafeX25519Point(peerPublicKeyBytes)) {
+            throw CryptoVaultException(CryptoVaultErrorCode.INVALID_KEY, "The peer public key is not safe to use")
+        }
         return Ecdh.deriveKey(saltBytes, infoBytes) {
             val agreement = KeyAgreement.getInstance("XDH", AndroidKeyStore.PROVIDER)
             agreement.init(pair.private)
