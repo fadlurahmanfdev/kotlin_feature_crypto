@@ -58,4 +58,24 @@
     </suppress>
     -->
 
+    <suppress until="2027-06-30">
+        <notes><![CDATA[
+            Accepted risk. Unsafe deserialization of Kotlin build cache metadata, fixed in Kotlin 2.4.20.
+            It is a risk for a machine that builds with a shared or untrusted build cache, not for an app
+            that runs this library. Remove this rule when the project moves to Kotlin 2.4.20 or newer.
+            https://nvd.nist.gov/vuln/detail/CVE-2026-53914
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/org\.jetbrains\.kotlin/kotlin\-.*@(1\.[689]\.\d+|2\.0\.21)$</packageUrl>
+        <cve>CVE-2026-53914</cve>
+    </suppress>
+
+    <suppress>
+        <notes><![CDATA[
+            False positive. The advisory affects Kotlin before 1.4.21, and every matched version is newer.
+            https://nvd.nist.gov/vuln/detail/CVE-2020-29582
+        ]]></notes>
+        <packageUrl regex="true">^pkg:maven/org\.jetbrains\.kotlin/kotlin\-.*@(1\.[689]\.\d+|2\.0\.21)$</packageUrl>
+        <cve>CVE-2020-29582</cve>
+    </suppress>
+
 </suppressions>
