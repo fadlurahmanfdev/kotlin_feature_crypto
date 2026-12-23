@@ -2,7 +2,6 @@ package com.fadlurahmanfdev.example.domain.runner
 
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
 import com.fadlurahmanfdev.example.data.ExampleResult
-import com.fadlurahmanfdev.example.data.ResultLine
 import com.fadlurahmanfdev.example.domain.contract.EcdsaDerContract
 import com.fadlurahmanfdev.example.domain.contract.ExampleLabels
 import com.fadlurahmanfdev.example.domain.contract.SignedMessageContract
@@ -31,23 +30,24 @@ class EcdsaDerBestPracticeRunner(
     )
 
     fun run(): ExampleResult = scenario("ECDSA DER best practice") {
+        val log = DemoLog()
         val key = ecdsa.generateKey()
+
         val raw = ecdsa.sign(key.privateKeyBytes, message)
         key.privateKeyBytes.fill(0)
-        val der = EcdsaDerContract.toDer(raw)
-        listOf(
-            ResultLine("library signature", "raw r | s, ${raw.size} bytes"),
-            ResultLine("sent on the wire", "DER, ${der.size} bytes (the size changes with r and s)"),
-            ResultLine("Java verifier accepts the DER", javaVerify(key.publicKeyBytes, der).verdict()),
-            ResultLine("Java verifier accepts the raw bytes", javaVerify(key.publicKeyBytes, raw).verdict()),
-            ResultLine("DER back to raw, library verifies", libraryVerifies(key.publicKeyBytes, der).verdict()),
-        )
-    }
+        log.add("library signature", "raw r | s, ${raw.size} bytes")
 
-    private fun libraryVerifies(
-        publicKey: ByteArray,
-        der: ByteArray,
-    ): Boolean = EcdsaDerContract.toRaw(der)?.let { ecdsa.verify(publicKey, message, it) } == true
+        val der = EcdsaDerContract.toDer(raw)
+        log.add("sent on the wire", "DER, ${der.size} bytes (the size changes with r and s)")
+        log.add("Java verifier accepts the DER", javaVerify(key.publicKeyBytes, der).verdict())
+        log.add("Java verifier accepts the raw bytes", javaVerify(key.publicKeyBytes, raw).verdict())
+
+        val backToRaw = EcdsaDerContract.toRaw(der)!!
+        val verified = ecdsa.verify(key.publicKeyBytes, message, backToRaw)
+        log.add("DER back to raw, library verifies", verified.verdict())
+
+        log.lines
+    }
 
     /** What the server does: `SHA256withECDSA` over the public key in X.509 form. It throws on a wrong format. */
     private fun javaVerify(

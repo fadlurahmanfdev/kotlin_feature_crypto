@@ -11,7 +11,6 @@ import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultECDHAndroidK
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.example.data.ExampleResult
-import com.fadlurahmanfdev.example.data.ResultLine
 
 /**
  * Flow only: ECDH and HKDF give both sides the same AES key, and AES-GCM encrypts with it. What `info` and `aad`
@@ -31,57 +30,76 @@ class EcdhExampleRunner(
     private val aad = "message-1".toByteArray()
 
     fun runKeyAgreement(): ExampleResult = scenario("ECDH key agreement and AES-GCM") {
+        val log = DemoLog()
+
         val device = cryptoVaultECDH.generateKey()
+        log.add("device key pair created, public key (base64)", device.publicKeyBytes.base64())
+
         val peer = cryptoVaultECDH.generateKey()
-        encryptAndDecrypt(
-            peerKey = cryptoVaultECDH.deriveAESKey(peer, device.publicKeyBytes, info),
-            deviceKey = cryptoVaultECDH.deriveAESKey(device, peer.publicKeyBytes, info),
-        )
+        log.add("peer key pair created, public key (base64)", peer.publicKeyBytes.base64())
+
+        val deviceKey = cryptoVaultECDH.deriveAESKey(device, peer.publicKeyBytes, info)
+        log.add("device AES key = device private + peer public (base64)", deviceKey.base64())
+
+        val peerKey = cryptoVaultECDH.deriveAESKey(peer, device.publicKeyBytes, info)
+        log.add("peer AES key = peer private + device public (base64)", peerKey.base64())
+        log.add("derived keys match", deviceKey.contentEquals(peerKey))
+
+        val encrypted = cryptoVaultAES.encrypt(peerKey, message.toByteArray(), aad)
+        log.add("peer encrypted \"$message\" (base64)", encrypted.base64())
+
+        val decrypted = cryptoVaultAES.decrypt(deviceKey, encrypted, aad)
+        log.add("device decrypted", String(decrypted))
+
+        deviceKey.fill(0)
+        peerKey.fill(0)
+        log.lines
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
     fun runKeyStoreKeyAgreement(context: Context): ExampleResult =
         scenario("ECDH Keystore key agreement and AES-GCM") {
+            val log = DemoLog()
             val alias = "ecdh_example"
             if (cryptoVaultECDHAndroidKeyStore.isKeyExist(alias)) cryptoVaultECDHAndroidKeyStore.deleteKey(alias)
+
             val strongBox = keyManager.isStrongBoxSupported(context)
+            log.add("StrongBox supported", strongBox)
+
             val options = ECKeyOptions(protection = KeyProtection(strongBoxBacked = strongBox))
             val devicePublicKey = cryptoVaultECDHAndroidKeyStore.generateKey(alias, options)
             try {
+                log.add("device key created in Keystore, public key (base64)", devicePublicKey.base64())
+
                 val keyInfo = cryptoVaultECDHAndroidKeyStore.getKeyInfo(alias)
                 Log.d(TAG, "StrongBox supported: $strongBox, key info: $keyInfo")
+                log.add("protection level", keyInfo.protectionLevel.name)
+
                 // The peer uses a new key pair for this exchange only.
                 val peer = cryptoVaultECDH.generateKey()
-                listOf(
-                    ResultLine("StrongBox supported", strongBox.toString()),
-                    ResultLine("protection level", keyInfo.protectionLevel.name),
-                ) + encryptAndDecrypt(
-                    peerKey = cryptoVaultECDH.deriveAESKey(peer, devicePublicKey, info),
-                    deviceKey = cryptoVaultECDHAndroidKeyStore.deriveAESKey(alias, peer.publicKeyBytes, info),
-                )
+                log.add("peer key pair created, public key (base64)", peer.publicKeyBytes.base64())
+
+                val deviceKey = cryptoVaultECDHAndroidKeyStore.deriveAESKey(alias, peer.publicKeyBytes, info)
+                log.add("device AES key = Keystore private + peer public (base64)", deviceKey.base64())
+
+                val peerKey = cryptoVaultECDH.deriveAESKey(peer, devicePublicKey, info)
+                log.add("peer AES key = peer private + device public (base64)", peerKey.base64())
+                log.add("derived keys match", deviceKey.contentEquals(peerKey))
+
+                val encrypted = cryptoVaultAES.encrypt(peerKey, message.toByteArray(), aad)
+                log.add("peer encrypted \"$message\" (base64)", encrypted.base64())
+
+                val decrypted = cryptoVaultAES.decrypt(deviceKey, encrypted, aad)
+                log.add("device decrypted", String(decrypted))
+
+                deviceKey.fill(0)
+                peerKey.fill(0)
+                log.lines
             } finally {
                 // Best practice for a one-time key: delete it when you are done. Keep it if you reuse it.
                 cryptoVaultECDHAndroidKeyStore.deleteKey(alias)
             }
         }
-
-    /** The peer encrypts with its key, and the device decrypts with the key it derived on its own. */
-    private fun encryptAndDecrypt(
-        peerKey: ByteArray,
-        deviceKey: ByteArray,
-    ): List<ResultLine> {
-        val encrypted = cryptoVaultAES.encrypt(peerKey, message.toByteArray(), aad)
-        val decrypted = cryptoVaultAES.decrypt(deviceKey, encrypted, aad)
-        val keysMatch = peerKey.contentEquals(deviceKey)
-        peerKey.fill(0)
-        deviceKey.fill(0)
-        return listOf(
-            ResultLine("message", message),
-            ResultLine("derived keys match", keysMatch.toString()),
-            ResultLine("peer encrypted payload", encrypted.base64()),
-            ResultLine("device decrypted text", String(decrypted)),
-        )
-    }
 
     private companion object {
         const val TAG = "EcdhExampleRunner"

@@ -4,7 +4,6 @@ import com.fadlurahmanfdev.crypto_vault.api.hybrid.CryptoVaultHPKE
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import com.fadlurahmanfdev.example.data.ExampleResult
-import com.fadlurahmanfdev.example.data.ResultLine
 import com.fadlurahmanfdev.example.domain.contract.ExampleLabels
 import com.fadlurahmanfdev.example.domain.contract.HpkeContract
 import com.fadlurahmanfdev.example.domain.contract.PayloadHeader
@@ -74,34 +73,46 @@ class HpkeBestPracticeRunner(
 
     /** One request from start to finish, then the failures. */
     fun run(): ExampleResult = scenario("HPKE best practice") {
-        val (challenge, publicKey) = issue()
-        val payload = send(challenge, publicKey)
-        val opened = receive(identifier, challenge.value, payload)
-        val replayed = receive(identifier, challenge.value, payload)
-        listOf(
-            ResultLine("contract", "info = SHA-256(label | identifier | challenge), 32 bytes, under the 64 bytes that RFC 9180 recommends"),
-            ResultLine("payload", "version | key ID | enc 32 | cipher text | tag 16 (${payload.size} bytes)"),
-            ResultLine("challenge (single use, 60 s)", challenge.value.toHex()),
-            ResultLine("recipient opened", opened?.let { String(it) } ?: "rejected"),
-            ResultLine("recipient key deleted after use", (!recipientKeys.containsKey(challenge.value.toHex())).toString()),
-            ResultLine("challenge used again", (replayed != null).verdict()),
-            ResultLine("other identifier", request(asIdentifier = "user-43")),
-            ResultLine("changed byte", request(tamper = { it.copyOf().also { p -> p[p.lastIndex] = (p.last() + 1).toByte() } })),
-            ResultLine("unknown version", request(tamper = { it.copyOf().also { p -> p[0] = 2 } })),
-            ResultLine("challenge expired", request(wait = EXPIRY_WAIT_MILLIS)),
-        )
-    }
+        val log = DemoLog()
+        log.add("contract", "info = SHA-256(label | identifier | challenge), 32 bytes")
 
-    /** A new request that goes wrong on purpose: [tamper] changes the payload, [wait] lets time pass. */
-    private fun request(
-        asIdentifier: String = identifier,
-        tamper: (ByteArray) -> ByteArray = { it },
-        wait: Long = 0,
-    ): String {
         val (challenge, publicKey) = issue()
-        val payload = tamper(send(challenge, publicKey))
-        now += wait
-        return (receive(asIdentifier, challenge.value, payload) != null).verdict()
+        log.add("challenge (single use, 60 s)", challenge.value.toHex())
+
+        val payload = send(challenge, publicKey)
+        log.add("payload", "version | key ID | enc 32 | cipher text | tag 16 (${payload.size} bytes)")
+
+        val opened = receive(identifier, challenge.value, payload)!!
+        log.add("recipient opened", String(opened))
+        log.add("recipient key deleted after use", !recipientKeys.containsKey(challenge.value.toHex()))
+
+        // Each case below goes wrong on purpose. All of them must be rejected.
+        val replayed = receive(identifier, challenge.value, payload)
+        log.add("challenge used again", (replayed != null).verdict())
+
+        val (challenge2, publicKey2) = issue()
+        val otherIdentifier = receive("user-43", challenge2.value, send(challenge2, publicKey2))
+        log.add("other identifier", (otherIdentifier != null).verdict())
+
+        val (challenge3, publicKey3) = issue()
+        val changed = send(challenge3, publicKey3)
+        changed[changed.lastIndex] = (changed.last() + 1).toByte()
+        val changedByte = receive(identifier, challenge3.value, changed)
+        log.add("changed byte", (changedByte != null).verdict())
+
+        val (challenge4, publicKey4) = issue()
+        val otherVersion = send(challenge4, publicKey4)
+        otherVersion[0] = 2
+        val unknownVersion = receive(identifier, challenge4.value, otherVersion)
+        log.add("unknown version", (unknownVersion != null).verdict())
+
+        val (challenge5, publicKey5) = issue()
+        val late = send(challenge5, publicKey5)
+        now += EXPIRY_WAIT_MILLIS
+        val expired = receive(identifier, challenge5.value, late)
+        log.add("challenge expired", (expired != null).verdict())
+
+        log.lines
     }
 
     private companion object {

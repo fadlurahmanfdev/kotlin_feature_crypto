@@ -1,7 +1,6 @@
 package com.fadlurahmanfdev.example.domain.runner
 
 import com.fadlurahmanfdev.example.data.ExampleResult
-import com.fadlurahmanfdev.example.data.ResultLine
 import com.fadlurahmanfdev.example.domain.contract.ExampleLabels
 import com.fadlurahmanfdev.example.domain.contract.SignedMessageContract
 import com.fadlurahmanfdev.example.domain.recipient.Challenge
@@ -38,32 +37,74 @@ class SigningBestPracticeRunner(
 
     /** Enrolls a key with proof of possession, signs a challenge, signs a payload, and shows what is refused. */
     fun run(): ExampleResult = scenario("${scheme.title} best practice") {
+        val log = DemoLog()
         val key = scheme.generateKey()
         val privateKey = key.privateKeyBytes
         try {
-            listOf(
-                ResultLine("contract", "label | key ID | identifier | challenge or message ID | timestamp | content"),
-                ResultLine("enroll key (proof of possession)", enroll(key.publicKeyBytes, privateKey).verdict()),
-                ResultLine("login: signed challenge", submit(request(privateKey, ExampleLabels.LOGIN)).verdict()),
-                ResultLine("own signature checked before sending", ownCheck(key.publicKeyBytes, privateKey).verdict()),
-            ) + failures(privateKey) + signedPayloads(privateKey) + revoked(privateKey)
+            log.add("contract", "label | key ID | identifier | challenge or message ID | timestamp | content")
+
+            val enrollment = recipient.challenges.issue(identifier)
+            val enrollMessage = SignedMessageContract.message(
+                ExampleLabels.ENROLL, keyId, identifier, enrollment.value, enrollment.expiresAt, key.publicKeyBytes,
+            )
+            val enrollPayload = SignedMessageContract.pack(keyId, scheme.sign(privateKey, enrollMessage))
+            val enrolled = recipient.enroll(identifier, key.publicKeyBytes, enrollment.value, enrollPayload)
+            log.add("enroll key (proof of possession)", enrolled.verdict())
+
+            val login = request(privateKey, ExampleLabels.LOGIN)
+            val loggedIn = submit(login)
+            log.add("login: signed challenge", loggedIn.verdict())
+
+            val ownSignature = scheme.sign(privateKey, enrollMessage)
+            val ownCheck = scheme.verify(key.publicKeyBytes, enrollMessage, ownSignature)
+            log.add("own signature checked before sending", ownCheck.verdict())
+
+            // Each request below has one thing wrong. All of them must be rejected.
+            val otherLabel = submit(request(privateKey, ExampleLabels.TRANSFER))
+            log.add("other label (transfer, not login)", otherLabel.verdict())
+
+            val otherContent = "Transfer 99 to account 42".toByteArray()
+            val changedContent = submit(request(privateKey, ExampleLabels.LOGIN, signedContent = otherContent))
+            log.add("changed content", changedContent.verdict())
+
+            log.add("challenge used once", loggedIn.verdict())
+            log.add("same challenge used again", submit(login).verdict())
+
+            val full = request(privateKey, ExampleLabels.LOGIN)
+            val tooShort = Request(full.challenge, full.payload.copyOf(full.payload.size - 1))
+            log.add("signature too short", submit(tooShort).verdict())
+
+            val current = request(privateKey, ExampleLabels.LOGIN)
+            val oldVersion = Request(current.challenge, current.payload.copyOf())
+            oldVersion.payload[0] = 2
+            log.add("unknown version", submit(oldVersion).verdict())
+
+            val unknownKeyId = submit(request(privateKey, ExampleLabels.LOGIN, signingKeyId = "key-9"))
+            log.add("unknown key ID", unknownKeyId.verdict())
+
+            val late = request(privateKey, ExampleLabels.LOGIN)
+            now += CLOCK_JUMP_MILLIS
+            log.add("challenge expired", submit(late).verdict())
+
+            // Flow B: a message ID and a timestamp instead of a challenge.
+            val messageId = "message-$now".toByteArray()
+            log.add("payload: message ID and timestamp", submitPayload(privateKey, messageId, now).verdict())
+            log.add("payload: same message ID again", submitPayload(privateKey, messageId, now).verdict())
+
+            val oldTimestamp = now - CLOCK_JUMP_MILLIS
+            val old = submitPayload(privateKey, "old-$now".toByteArray(), oldTimestamp)
+            log.add("payload: old timestamp", old.verdict())
+
+            recipient.revoke(identifier, keyId)
+            log.add("key revoked, then login", submit(request(privateKey, ExampleLabels.LOGIN)).verdict())
+
+            log.lines
         } finally {
             privateKey.fill(0)
         }
     }
 
-    private fun enroll(
-        publicKey: ByteArray,
-        privateKey: ByteArray,
-    ): Boolean {
-        val challenge = recipient.challenges.issue(identifier)
-        val message = SignedMessageContract.message(
-            ExampleLabels.ENROLL, keyId, identifier, challenge.value, challenge.expiresAt, publicKey,
-        )
-        val payload = SignedMessageContract.pack(keyId, scheme.sign(privateKey, message))
-        return recipient.enroll(identifier, publicKey, challenge.value, payload)
-    }
-
+    /** A new challenge, signed. */
     private fun request(
         privateKey: ByteArray,
         label: String,
@@ -81,70 +122,19 @@ class SigningBestPracticeRunner(
         ExampleLabels.LOGIN, identifier, request.challenge.value, request.payload, content,
     )
 
-    private fun ownCheck(
-        publicKey: ByteArray,
+    /** Signs a transfer with a message ID and a timestamp, and sends it. */
+    private fun submitPayload(
         privateKey: ByteArray,
+        messageId: ByteArray,
+        timestamp: Long,
     ): Boolean {
-        val challenge = recipient.challenges.issue(identifier)
         val message = SignedMessageContract.message(
-            ExampleLabels.LOGIN, keyId, identifier, challenge.value, challenge.expiresAt, content,
+            ExampleLabels.TRANSFER, keyId, identifier, messageId, timestamp, content,
         )
-        return scheme.verify(publicKey, message, scheme.sign(privateKey, message))
-    }
-
-    private fun failures(privateKey: ByteArray): List<ResultLine> {
-        val once = request(privateKey, ExampleLabels.LOGIN)
-        val used = submit(once)
-        val again = submit(once)
-        val tooShort = request(privateKey, ExampleLabels.LOGIN).let { Request(it.challenge, it.payload.copyOf(it.payload.size - 1)) }
-        val oldVersion = request(privateKey, ExampleLabels.LOGIN).let {
-            Request(it.challenge, it.payload.copyOf().also { p -> p[0] = 2 })
-        }
-        val late = request(privateKey, ExampleLabels.LOGIN)
-        now += CLOCK_JUMP_MILLIS
-        return listOf(
-            ResultLine("other label (transfer, not login)", submit(request(privateKey, ExampleLabels.TRANSFER)).verdict()),
-            ResultLine("changed content", submit(request(privateKey, ExampleLabels.LOGIN, "Transfer 99 to account 42".toByteArray())).verdict()),
-            ResultLine("challenge used once", used.verdict()),
-            ResultLine("same challenge used again", again.verdict()),
-            ResultLine("signature too short", submit(tooShort).verdict()),
-            ResultLine("unknown version", submit(oldVersion).verdict()),
-            ResultLine("unknown key ID", submit(request(privateKey, ExampleLabels.LOGIN, signingKeyId = "key-9")).verdict()),
-            ResultLine("challenge expired", submit(late).verdict()),
+        val payload = SignedMessageContract.pack(keyId, scheme.sign(privateKey, message))
+        return recipient.verifySignedPayload(
+            ExampleLabels.TRANSFER, identifier, messageId, timestamp, payload, content,
         )
-    }
-
-    /** Flow B: a payload with a message ID and a timestamp instead of a challenge. */
-    private fun signedPayloads(privateKey: ByteArray): List<ResultLine> {
-        fun payload(
-            messageId: ByteArray,
-            timestamp: Long,
-        ) = SignedMessageContract.pack(
-            keyId,
-            scheme.sign(
-                privateKey,
-                SignedMessageContract.message(ExampleLabels.TRANSFER, keyId, identifier, messageId, timestamp, content),
-            ),
-        )
-
-        fun accepted(
-            messageId: ByteArray,
-            timestamp: Long,
-        ) = recipient.verifySignedPayload(
-            ExampleLabels.TRANSFER, identifier, messageId, timestamp, payload(messageId, timestamp), content,
-        )
-
-        val first = "message-0001".toByteArray()
-        return listOf(
-            ResultLine("payload: message ID and timestamp", accepted(first, now).verdict()),
-            ResultLine("payload: same message ID again", accepted(first, now).verdict()),
-            ResultLine("payload: old timestamp", accepted("message-0002".toByteArray(), now - CLOCK_JUMP_MILLIS).verdict()),
-        )
-    }
-
-    private fun revoked(privateKey: ByteArray): List<ResultLine> {
-        recipient.revoke(identifier, keyId)
-        return listOf(ResultLine("key revoked, then login", submit(request(privateKey, ExampleLabels.LOGIN)).verdict()))
     }
 
     private companion object {
