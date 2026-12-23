@@ -122,6 +122,7 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.VANILLA_ICE_CREAM)
     fun rsa_oaep_decrypts_what_the_software_vault_encrypts() {
         val vault = CryptoVaultRSAOAEPAndroidKeyStore.create()
         val software = CryptoVaultRSAOAEP.create()
@@ -142,6 +143,7 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.VANILLA_ICE_CREAM)
     fun rsa_oaep_key_uses_the_fallback_size_only_when_it_has_to() {
         val vault = CryptoVaultRSAOAEPAndroidKeyStore.create()
         val alias = alias("rsa_oaep_size")
@@ -175,6 +177,7 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.VANILLA_ICE_CREAM)
     fun rsa_keys_are_for_one_purpose_and_are_never_replaced() {
         val oaep = CryptoVaultRSAOAEPAndroidKeyStore.create()
         val pss = CryptoVaultRSAPSSAndroidKeyStore.create()

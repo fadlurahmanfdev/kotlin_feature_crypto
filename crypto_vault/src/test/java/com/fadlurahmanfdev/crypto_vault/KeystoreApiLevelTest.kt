@@ -1,6 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault
 
 import android.annotation.SuppressLint
+import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEPAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultECDHAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
@@ -41,5 +42,16 @@ class KeystoreApiLevelTest {
         assertNotSupported {
             ecdh.deriveAESKey("alias", ByteArray(91), byteArrayOf(1))
         }
+    }
+
+    @Test
+    @Config(sdk = [24, 34])
+    fun rsa_oaep_keystore_is_rejected_below_api_35() {
+        val oaep = CryptoVaultRSAOAEPAndroidKeyStore.create()
+        assertNotSupported { oaep.generateKey("alias") }
+        assertNotSupported { oaep.getPublicKey("alias") }
+        assertNotSupported { oaep.getKeyInfo("alias") }
+        assertNotSupported { oaep.encrypt("alias", byteArrayOf(1)) }
+        assertNotSupported { oaep.decrypt("alias", ByteArray(256)) }
     }
 }

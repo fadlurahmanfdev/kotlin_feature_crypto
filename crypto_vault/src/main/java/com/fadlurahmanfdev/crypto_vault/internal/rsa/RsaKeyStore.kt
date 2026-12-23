@@ -1,5 +1,6 @@
 package com.fadlurahmanfdev.crypto_vault.internal.rsa
 
+import android.os.Build
 import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
@@ -99,6 +100,10 @@ internal object RsaKeyStore {
                 setDigests(KeyProperties.DIGEST_SHA256)
                 if (purpose == KeyProperties.PURPOSE_DECRYPT) {
                     setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
+                    // Without this the key allows SHA-1 only. The OAEP class refuses older versions first.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                        setMgf1Digests(KeyProperties.DIGEST_SHA256)
+                    }
                 } else {
                     setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PSS)
                 }

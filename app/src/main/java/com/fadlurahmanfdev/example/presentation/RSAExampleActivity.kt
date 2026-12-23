@@ -1,5 +1,6 @@
 package com.fadlurahmanfdev.example.presentation
 
+import android.os.Build
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.FeatureModel
@@ -7,6 +8,7 @@ import com.fadlurahmanfdev.example.domain.runner.RsaBestPracticeRunner
 import com.fadlurahmanfdev.example.domain.runner.SignatureScheme
 import com.fadlurahmanfdev.example.domain.runner.SigningBestPracticeRunner
 import com.fadlurahmanfdev.example.domain.runner.RsaExampleRunner
+import com.fadlurahmanfdev.example.domain.runner.unsupported
 import kotlin.concurrent.thread
 
 class RSAExampleActivity : AlgorithmExampleActivity() {
@@ -39,7 +41,7 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
         FeatureModel(
             featureIcon = R.drawable.ic_scenario_encrypt,
             title = "Flow: Decrypt with Keystore key (OAEP)",
-            desc = "Create a decryption key in Android Keystore and decrypt what the software vault encrypted.",
+            desc = "Create a decryption key in Android Keystore and decrypt what the software vault encrypted. API 35+.",
             enum = "RSA_KEYSTORE_OAEP",
         ),
         FeatureModel(
@@ -69,7 +71,11 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
             "RSA_PSS" -> runner::runSignVerify
             "RSA_OAEP_BEST_PRACTICE" -> oaepBestPractice::run
             "RSA_PSS_BEST_PRACTICE" -> pssBestPractice::run
-            "RSA_KEYSTORE_OAEP" -> { { runner.runKeystoreEncryptDecrypt(applicationContext) } }
+            "RSA_KEYSTORE_OAEP" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                { runner.runKeystoreEncryptDecrypt(applicationContext) }
+            } else {
+                { unsupported("RSA-OAEP Keystore decrypt", "Android 15") }
+            }
             "RSA_KEYSTORE_PSS" -> { { runner.runKeystoreSignVerify(applicationContext) } }
             else -> return
         }

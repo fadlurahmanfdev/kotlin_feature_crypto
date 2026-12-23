@@ -1,7 +1,11 @@
 package com.fadlurahmanfdev.crypto_vault.api.encryption
 
+import android.os.Build
 import android.security.keystore.KeyProperties
+import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaKeys
 import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaOaepOps
@@ -16,6 +20,9 @@ import java.security.interfaces.RSAPublicKey
  * here, and the other way round. The scheme, its limits and its formats are the same as in [CryptoVaultRSAOAEP].
  *
  * What this class does (flow):
+ *
+ * - Needs Android 15 (API 35), the first version where a Keystore key can use MGF1 with SHA-256. Older versions
+ *   throw `ALGORITHM_NOT_SUPPORTED`: use [CryptoVaultRSAOAEP] there. [deleteKey] works on every version.
  *
  * Needed by RSA-OAEP itself:
  * - The same fixed parameters, the same limit on the message size and the same result size as
@@ -60,42 +67,68 @@ class CryptoVaultRSAOAEPAndroidKeyStore private constructor() : CryptoVaultAndro
      * Throws `KEY_ALREADY_EXISTS` when the alias is taken, so a key cannot be lost by mistake. Call
      * [deleteKey] first when you want to replace a key.
      */
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     fun generateKey(
         keyStoreAlias: String,
         options: RSAKeyOptions = RSAKeyOptions(),
-    ): ByteArray = vaultCall("generate a Keystore RSA key") { RsaKeyStore.generate(keyStoreAlias, PURPOSE, options) }
+    ): ByteArray =
+        vaultCall("generate a Keystore RSA key") {
+            requireSupport()
+            RsaKeyStore.generate(keyStoreAlias, PURPOSE, options)
+        }
 
     /**
      * Returns the public key under [keyStoreAlias]. Throws `KEY_TYPE_MISMATCH` when the alias holds a key that
      * is not an RSA key for OAEP decryption only.
      */
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     fun getPublicKey(keyStoreAlias: String): ByteArray =
-        vaultCall("read the public key") { RsaKeyStore.keyPair(keyStoreAlias, PURPOSE).public.encoded }
+        vaultCall("read the public key") {
+            requireSupport()
+            RsaKeyStore.keyPair(keyStoreAlias, PURPOSE).public.encoded
+        }
 
     /** Tells the real size of the key and where the private key is kept. Send it with the public key. */
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     fun getKeyInfo(keyStoreAlias: String): RSAKeyInfo =
-        vaultCall("read the key info") { RsaKeyStore.info(keyStoreAlias, PURPOSE) }
+        vaultCall("read the key info") {
+            requireSupport()
+            RsaKeyStore.info(keyStoreAlias, PURPOSE)
+        }
 
     /**
      * Encrypts [plainTextBytes] for the key under [keyStoreAlias], as in [CryptoVaultRSAOAEP.encrypt]. It uses
      * only the public key, so it never asks the user to authenticate.
      */
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     fun encrypt(
         keyStoreAlias: String,
         plainTextBytes: ByteArray,
     ): ByteArray =
         vaultCall("encrypt with the Keystore RSA-OAEP key") {
+            requireSupport()
             val publicKey = RsaKeyStore.keyPair(keyStoreAlias, PURPOSE).public as RSAPublicKey
             RsaOaepOps.encrypt(publicKey, plainTextBytes)
         }
 
     /** Decrypts with the key under [keyStoreAlias], as in [CryptoVaultRSAOAEP.decrypt]. */
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     fun decrypt(
         keyStoreAlias: String,
         encryptedBytes: ByteArray,
     ): ByteArray =
         vaultCall("decrypt with the Keystore RSA-OAEP key") {
+            requireSupport()
             val pair = RsaKeyStore.keyPair(keyStoreAlias, PURPOSE)
             RsaOaepOps.decrypt(pair.private, RsaKeys.modulusBytes(pair.public as RSAPublicKey), encryptedBytes)
         }
+
+    private fun requireSupport() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            throw CryptoVaultException(
+                CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
+                "RSA-OAEP in Android Keystore requires API ${Build.VERSION_CODES.VANILLA_ICE_CREAM}",
+            )
+        }
+    }
 }
