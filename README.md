@@ -82,7 +82,7 @@ Create each vault with `ClassName.create()`.
 | `api.signing.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify` |
 | `api.signing.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.hybrid.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt` |
-| `api.CryptoVaultKeyStoreManager` | Keystore | `isStrongBoxSupported`, `isKeyExist`, `deleteKey` |
+| `api.CryptoVaultKeyStoreManager` | Keystore | `isStrongBoxSupported`, `isTeeSupported`, `getKeyProtectionLevel`, `isKeyExist`, `deleteKey` |
 | `api.CryptoVaultCertificateManager` | Keystore | `getCertificate`, `getCertificateChain`, `getCertificateAlias` |
 
 Methods that need a newer Android are marked with `@RequiresApi`. Lint reports an error if you call them without checking the version, and on an older device they throw `ALGORITHM_NOT_SUPPORTED`.
@@ -518,6 +518,9 @@ vault.generateKey(
         ),
     ),
 )
+
+val hasTee = keyManager.isTeeSupported()                    // off the main thread: it makes a temporary key
+val level = keyManager.getKeyProtectionLevel("my-key")      // a key of any algorithm
 ```
 
 `userAuthenticationValiditySeconds` needs the user to unlock with `BiometricPrompt` or the device credential first. If the user has not, you get `USER_NOT_AUTHENTICATED`.

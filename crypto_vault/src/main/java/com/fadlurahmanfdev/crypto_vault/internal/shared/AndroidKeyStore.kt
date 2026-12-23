@@ -78,7 +78,8 @@ internal object AndroidKeyStore {
         return load().getCertificate(alias) ?: throw notFound(alias)
     }
 
-    private fun key(alias: String): java.security.Key {
+    /** The private or secret key under [alias]. */
+    fun key(alias: String): java.security.Key {
         requireAlias(alias)
         return load().getKey(alias, null) ?: throw notFound(alias)
     }

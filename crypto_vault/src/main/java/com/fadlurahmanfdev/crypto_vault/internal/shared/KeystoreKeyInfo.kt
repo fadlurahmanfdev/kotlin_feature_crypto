@@ -7,8 +7,10 @@ import com.fadlurahmanfdev.crypto_vault.model.KeyProtectionLevel
 import java.security.KeyFactory
 import java.security.NoSuchAlgorithmException
 import java.security.PrivateKey
+import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 
-/** Reads what Android Keystore says about a private key. Shared by every Keystore key type. */
+/** Reads what Android Keystore says about a key. Shared by every Keystore key type. */
 internal object KeystoreKeyInfo {
     /**
      * Reads the [KeyInfo] of [privateKey]. Some key types report an algorithm name that the provider's
@@ -25,6 +27,11 @@ internal object KeystoreKeyInfo {
     }
 
     fun level(privateKey: PrivateKey): KeyProtectionLevel = level(of(privateKey))
+
+    fun level(secretKey: SecretKey): KeyProtectionLevel {
+        val factory = SecretKeyFactory.getInstance(secretKey.algorithm, AndroidKeyStore.PROVIDER)
+        return level(factory.getKeySpec(secretKey, KeyInfo::class.java) as KeyInfo)
+    }
 
     @Suppress("DEPRECATION")
     fun level(info: KeyInfo): KeyProtectionLevel =
