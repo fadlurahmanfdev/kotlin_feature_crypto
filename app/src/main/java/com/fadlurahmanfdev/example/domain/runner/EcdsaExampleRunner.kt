@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.example.domain.runner
 
 import android.content.Context
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSAAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
@@ -17,7 +17,7 @@ class EcdsaExampleRunner(
     private val cryptoVaultECDSA: CryptoVaultECDSA = CryptoVaultECDSA.create(),
     private val cryptoVaultECDSAAndroidKeyStore: CryptoVaultECDSAAndroidKeyStore =
         CryptoVaultECDSAAndroidKeyStore.create(),
-    private val keyManager: CryptoVaultKeyManager = CryptoVaultKeyManager.create(),
+    private val keyManager: CryptoVaultKeyStoreManager = CryptoVaultKeyStoreManager.create(),
 ) {
     private val message = "Transfer 10 to account 42"
     fun runSignAndVerify(): ExampleResult = scenario("ECDSA sign and verify") {

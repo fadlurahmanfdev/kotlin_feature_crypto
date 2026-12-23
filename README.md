@@ -54,7 +54,7 @@ suspend fun encryptNote(text: String): ByteArray =
 | Sign data on this device | `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore` or `CryptoVaultED25519AndroidKeyStore` |
 | Check a signature from anyone | `CryptoVaultECDSA`, `CryptoVaultRSAPSS` or `CryptoVaultED25519` |
 | Agree on one shared key with a peer | `CryptoVaultX25519` (works on every Android version), or `CryptoVaultECDH` when the peer needs P-256, or the private key must live in StrongBox or in Keystore on Android 12. Both have a Keystore class (`deriveAESKey`) |
-| Check or delete a Keystore key | `CryptoVaultKeyManager` |
+| Check or delete a Keystore key | `CryptoVaultKeyStoreManager` |
 | Read a certificate of a Keystore key | `CryptoVaultCertificateManager` |
 
 ## Design
@@ -82,7 +82,7 @@ Create each vault with `ClassName.create()`.
 | `api.signing.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify` |
 | `api.signing.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.hybrid.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt` |
-| `api.CryptoVaultKeyManager` | Keystore | `isStrongBoxSupported`, `isKeyExist`, `deleteKey` |
+| `api.CryptoVaultKeyStoreManager` | Keystore | `isStrongBoxSupported`, `isKeyExist`, `deleteKey` |
 | `api.CryptoVaultCertificateManager` | Keystore | `getCertificate`, `getCertificateChain`, `getCertificateAlias` |
 
 Methods that need a newer Android are marked with `@RequiresApi`. Lint reports an error if you call them without checking the version, and on an older device they throw `ALGORITHM_NOT_SUPPORTED`.
@@ -506,7 +506,7 @@ try {
 
 ```kotlin
 val vault = CryptoVaultAESAndroidKeyStore.create()
-val keyManager = CryptoVaultKeyManager.create()
+val keyManager = CryptoVaultKeyStoreManager.create()
 
 vault.generateKey(
     "secure-notes",
@@ -525,7 +525,7 @@ vault.generateKey(
 ### Key manager and certificates
 
 ```kotlin
-val keyManager = CryptoVaultKeyManager.create()
+val keyManager = CryptoVaultKeyStoreManager.create()
 if (keyManager.isKeyExist("notes")) keyManager.deleteKey("notes")
 
 val certificates = CryptoVaultCertificateManager.create()
@@ -643,7 +643,7 @@ Public classes moved into new packages, so change your imports.
 | `CryptoVaultECDH*`, `CryptoVaultX25519*` | `com.fadlurahmanfdev.crypto_vault.api.keyagreement` |
 | `CryptoVaultECDSA*` | `com.fadlurahmanfdev.crypto_vault.api.signing` |
 
-`CryptoVaultKeyManager` and `CryptoVaultCertificateManager` stay in `com.fadlurahmanfdev.crypto_vault.api`.
+`CryptoVaultKeyManager` is now `CryptoVaultKeyStoreManager`. It stays in `com.fadlurahmanfdev.crypto_vault.api`, like `CryptoVaultCertificateManager`. Change the class name and your imports; the functions are the same.
 
 ### AES
 

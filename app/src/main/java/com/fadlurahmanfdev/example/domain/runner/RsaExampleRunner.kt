@@ -3,7 +3,7 @@ package com.fadlurahmanfdev.example.domain.runner
 import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEP
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEPAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultRSAPSS
@@ -23,7 +23,7 @@ class RsaExampleRunner(
     private val oaepKeyStore: CryptoVaultRSAOAEPAndroidKeyStore = CryptoVaultRSAOAEPAndroidKeyStore.create(),
     private val pss: CryptoVaultRSAPSS = CryptoVaultRSAPSS.create(),
     private val pssKeyStore: CryptoVaultRSAPSSAndroidKeyStore = CryptoVaultRSAPSSAndroidKeyStore.create(),
-    private val keyManager: CryptoVaultKeyManager = CryptoVaultKeyManager.create(),
+    private val keyManager: CryptoVaultKeyStoreManager = CryptoVaultKeyStoreManager.create(),
 ) {
     private val message = "Transfer 10 to account 42"
 

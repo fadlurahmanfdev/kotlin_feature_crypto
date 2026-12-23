@@ -2,7 +2,7 @@ package com.fadlurahmanfdev.crypto_vault.api.signing
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.internal.ed25519.Ed25519KeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.ed25519.Ed25519Ops
 import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
@@ -33,7 +33,7 @@ import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyOptions
  *   key can be invalidated (for example when the screen lock is removed). Plan how to register a new public
  *   key.
  */
-class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
+class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultKeyStoreManager() {
     companion object {
         /** Creates a vault. */
         fun create(): CryptoVaultED25519AndroidKeyStore = CryptoVaultED25519AndroidKeyStore()

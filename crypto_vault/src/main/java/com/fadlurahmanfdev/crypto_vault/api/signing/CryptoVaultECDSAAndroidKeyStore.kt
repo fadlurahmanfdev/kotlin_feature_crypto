@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault.api.signing
 
 import android.security.keystore.KeyProperties
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.internal.ecdsa.EcdsaOps
 import com.fadlurahmanfdev.crypto_vault.internal.shared.EcKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
@@ -30,7 +30,7 @@ import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
  *   key can be invalidated (for example when the screen lock is removed). Plan how to register a new public
  *   key.
  */
-class CryptoVaultECDSAAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
+class CryptoVaultECDSAAndroidKeyStore private constructor() : CryptoVaultKeyStoreManager() {
     companion object {
         private const val PURPOSE = KeyProperties.PURPOSE_SIGN
 
