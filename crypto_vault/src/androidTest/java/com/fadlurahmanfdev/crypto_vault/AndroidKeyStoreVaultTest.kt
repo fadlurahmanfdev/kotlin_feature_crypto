@@ -10,14 +10,14 @@ import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAESAndroidKeyS
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEP
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEPAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.hybrid.CryptoVaultHPKE
+import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultECDH
+import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultECDHAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSAAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultRSAPSS
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultRSAPSSAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultP256
-import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultP256AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultX25519AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
@@ -222,7 +222,7 @@ class AndroidKeyStoreVaultTest {
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.getPublicKey(aes) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {
-                CryptoVaultP256AndroidKeyStore.create().getPublicKey(alias)
+                CryptoVaultECDHAndroidKeyStore.create().getPublicKey(alias)
             }
         }
     }
@@ -241,8 +241,8 @@ class AndroidKeyStoreVaultTest {
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
     fun ecdh_keystore_key_agrees_with_a_software_key() {
-        val vault = CryptoVaultP256AndroidKeyStore.create()
-        val software = CryptoVaultP256.create()
+        val vault = CryptoVaultECDHAndroidKeyStore.create()
+        val software = CryptoVaultECDH.create()
         val alias = alias("ecdh")
         val publicKey = vault.generateKey(alias)
         val peer = software.generateKey()
@@ -309,7 +309,7 @@ class AndroidKeyStoreVaultTest {
             CryptoVaultECDSAAndroidKeyStore.create().sign(alias, data)
         }
         val ecdh = alias("ed25519_ecdh")
-        CryptoVaultP256AndroidKeyStore.create().generateKey(ecdh)
+        CryptoVaultECDHAndroidKeyStore.create().generateKey(ecdh)
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { vault.getPublicKey(ecdh) }
     }
 
@@ -437,8 +437,8 @@ class AndroidKeyStoreVaultTest {
     @Test
     @SdkSuppress(minSdkVersion = Build.VERSION_CODES.S)
     fun two_parties_agree_in_either_role() {
-        val vault = CryptoVaultP256AndroidKeyStore.create()
-        val software = CryptoVaultP256.create()
+        val vault = CryptoVaultECDHAndroidKeyStore.create()
+        val software = CryptoVaultECDH.create()
         val peer = software.generateKey()
         val alias = alias("ecdh_either_role")
         val publicKey = vault.generateKey(alias)

@@ -1,5 +1,6 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh
+package com.fadlurahmanfdev.crypto_vault.api.keyagreement
 
+import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.internal.ecdh.EcdhOps
 import com.fadlurahmanfdev.crypto_vault.internal.ecdh.P256KeyDerivation
 import com.fadlurahmanfdev.crypto_vault.internal.shared.P256
@@ -17,7 +18,7 @@ import javax.crypto.KeyAgreement
  *
  * ECDH is the idea, and the curve is the choice. This class uses P-256. Use [CryptoVaultX25519] for the same
  * agreement on X25519. Use P-256 when a peer requires it, or when the private key must live in StrongBox or in
- * Keystore on Android 12 (API 31 and 32): see [CryptoVaultP256AndroidKeyStore]. One key, one curve: a key of
+ * Keystore on Android 12 (API 31 and 32): see [CryptoVaultECDHAndroidKeyStore]. One key, one curve: a key of
  * the other class is `INVALID_KEY`.
  *
  * Formats:
@@ -45,10 +46,10 @@ import javax.crypto.KeyAgreement
  * - Wiping your own private key bytes and the derived key with `fill(0)`. The JCA key object that this class
  *   makes for one call cannot be cleared.
  */
-class CryptoVaultP256 private constructor() {
+class CryptoVaultECDH private constructor() {
     companion object {
         /** Creates a vault. */
-        fun create(): CryptoVaultP256 = CryptoVaultP256()
+        fun create(): CryptoVaultECDH = CryptoVaultECDH()
     }
 
     /** Creates a P-256 key pair from a secure random source. */
