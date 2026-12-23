@@ -1,6 +1,7 @@
 package com.fadlurahmanfdev.example.domain.runner
 
 import android.content.Context
+import android.util.Log
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSAAndroidKeyStore
@@ -66,22 +67,36 @@ class EcdsaExampleRunner(
             val data = message.toByteArray()
             if (cryptoVaultECDSAAndroidKeyStore.isKeyExist(alias)) cryptoVaultECDSAAndroidKeyStore.deleteKey(alias)
 
-            val protection = KeyProtection(strongBoxBacked = keyManager.isStrongBoxSupported(appContext))
-            val publicKey = cryptoVaultECDSAAndroidKeyStore.generateKey(alias, ECKeyOptions(protection = protection))
-            log.add("key created in Keystore, alias", alias)
-            log.add("protection level", cryptoVaultECDSAAndroidKeyStore.getKeyInfo(alias).protectionLevel.name)
-            log.add("public key (base64)", publicKey.base64())
+            val strongBox = keyManager.isStrongBoxSupported(appContext)
+            log.add("StrongBox supported", strongBox)
 
-            val signature = cryptoVaultECDSAAndroidKeyStore.sign(alias, data)
-            log.add("signed \"$message\", 64 bytes r|s (base64)", signature.base64())
+            val options = ECKeyOptions(protection = KeyProtection(strongBoxBacked = strongBox))
+            val publicKey = cryptoVaultECDSAAndroidKeyStore.generateKey(alias, options)
+            try {
+                log.add("key created in Keystore, alias", alias)
 
-            val byKeyStore = cryptoVaultECDSAAndroidKeyStore.verify(alias, data, signature)
-            log.add("verified by Keystore key", byKeyStore)
+                val keyInfo = cryptoVaultECDSAAndroidKeyStore.getKeyInfo(alias)
+                Log.d(TAG, "StrongBox supported: $strongBox, key info: $keyInfo")
+                log.add("protection level", keyInfo.protectionLevel.name)
+                log.add("public key (base64)", publicKey.base64())
 
-            val bySoftware = cryptoVaultECDSA.verify(publicKey, data, signature)
-            log.add("verified by software vault", bySoftware)
+                val signature = cryptoVaultECDSAAndroidKeyStore.sign(alias, data)
+                log.add("signed \"$message\", 64 bytes r|s (base64)", signature.base64())
 
-            // The key stays in Keystore. Call deleteKey(alias) when you no longer need it.
-            log.lines
+                val byKeyStore = cryptoVaultECDSAAndroidKeyStore.verify(alias, data, signature)
+                log.add("verified by Keystore key", byKeyStore)
+
+                val bySoftware = cryptoVaultECDSA.verify(publicKey, data, signature)
+                log.add("verified by software vault", bySoftware)
+
+                log.lines
+            } finally {
+                // Best practice for a one-time key: delete it when you are done. Keep it if you reuse it.
+                cryptoVaultECDSAAndroidKeyStore.deleteKey(alias)
+            }
         }
+
+    private companion object {
+        const val TAG = "EcdsaExampleRunner"
+    }
 }
