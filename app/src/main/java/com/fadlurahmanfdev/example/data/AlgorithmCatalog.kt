@@ -5,7 +5,7 @@ import com.fadlurahmanfdev.example.presentation.AESExampleActivity
 import com.fadlurahmanfdev.example.presentation.ECDSAExampleActivity
 import com.fadlurahmanfdev.example.presentation.ED25519ExampleActivity
 import com.fadlurahmanfdev.example.presentation.HPKEExampleActivity
-import com.fadlurahmanfdev.example.presentation.P256ExampleActivity
+import com.fadlurahmanfdev.example.presentation.ECDHExampleActivity
 import com.fadlurahmanfdev.example.presentation.RSAExampleActivity
 import com.fadlurahmanfdev.example.presentation.X25519ExampleActivity
 
@@ -33,11 +33,11 @@ enum class AlgorithmCatalog(
         iconRes = R.drawable.ic_algorithm_ec,
         activityClass = ECDSAExampleActivity::class.java,
     ),
-    P256(
+    ECDH(
         title = "ECDH (P-256)",
         subtitle = "Key agreement with software and Keystore keys",
         iconRes = R.drawable.ic_algorithm_ec,
-        activityClass = P256ExampleActivity::class.java,
+        activityClass = ECDHExampleActivity::class.java,
     ),
     X25519(
         title = "X25519",
