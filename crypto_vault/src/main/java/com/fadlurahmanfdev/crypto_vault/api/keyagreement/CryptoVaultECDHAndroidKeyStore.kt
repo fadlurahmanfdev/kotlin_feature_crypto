@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh
+package com.fadlurahmanfdev.crypto_vault.api.keyagreement
 
 import android.os.Build
 import android.security.keystore.KeyProperties
@@ -17,10 +17,10 @@ import javax.crypto.KeyAgreement
 /**
  * ECDH key agreement on NIST P-256 with a private key that never leaves Android Keystore, then HKDF-SHA256.
  * Use this class when the device is the long-lived side of the exchange. The key derivation is the same as in
- * [CryptoVaultP256]. The `infoBytes` and `saltBytes` you pass are used as they are.
+ * [CryptoVaultECDH]. The `infoBytes` and `saltBytes` you pass are used as they are.
  *
  * What this class does (flow):
- * - Needs Android 12 (API 31). Older versions throw `ALGORITHM_NOT_SUPPORTED`: use [CryptoVaultP256] there with
+ * - Needs Android 12 (API 31). Older versions throw `ALGORITHM_NOT_SUPPORTED`: use [CryptoVaultECDH] there with
  *   a short-lived key.
  * - Makes a key that can only agree on secrets. Use `CryptoVaultECDSAAndroidKeyStore` with another alias for
  *   signing.
@@ -29,17 +29,17 @@ import javax.crypto.KeyAgreement
  *
  * Your app decides (contract):
  * - What `infoBytes` and `saltBytes` hold, who the peer is, and how long a derived key lives. Read
- *   [CryptoVaultP256] for the details.
+ *   [CryptoVaultECDH] for the details.
  * - Which key protection your policy accepts. Send [getKeyInfo] with the public key when you register the key.
  * - What happens when the key is gone. Keystore keys do not survive an app reinstall or a device restore, and a
  *   key can be invalidated.
  */
-class CryptoVaultP256AndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
+class CryptoVaultECDHAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
     companion object {
         private const val PURPOSE = KeyProperties.PURPOSE_AGREE_KEY
 
         /** Creates a vault. */
-        fun create(): CryptoVaultP256AndroidKeyStore = CryptoVaultP256AndroidKeyStore()
+        fun create(): CryptoVaultECDHAndroidKeyStore = CryptoVaultECDHAndroidKeyStore()
     }
 
     /**
@@ -78,7 +78,7 @@ class CryptoVaultP256AndroidKeyStore private constructor() : CryptoVaultAndroidK
 
     /**
      * Agrees on a secret with the peer using the key under [keyStoreAlias], derives a 32-byte AES key and
-     * returns it. The parameters are the same as in [CryptoVaultP256.deriveAESKey].
+     * returns it. The parameters are the same as in [CryptoVaultECDH.deriveAESKey].
      */
     @RequiresApi(Build.VERSION_CODES.S)
     fun deriveAESKey(

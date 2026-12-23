@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh
+package com.fadlurahmanfdev.crypto_vault.api.keyagreement
 
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.assertCode
@@ -14,8 +14,8 @@ import java.security.KeyFactory
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.KeyAgreement
 
-class CryptoVaultP256Test {
-    private val ecdh = CryptoVaultP256.create()
+class CryptoVaultECDHTest {
+    private val ecdh = CryptoVaultECDH.create()
     private val info = "crypto_vault/test/v1/initiator-to-responder".toByteArray()
     private val initiator = EcTestVectors.rfc5903Initiator
     private val responder = EcTestVectors.rfc5903Responder
