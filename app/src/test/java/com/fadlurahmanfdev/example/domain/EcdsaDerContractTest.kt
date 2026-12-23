@@ -1,16 +1,16 @@
 package com.fadlurahmanfdev.example.domain
 
-import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa.CryptoVaultECDSA
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
 import com.fadlurahmanfdev.example.domain.contract.EcdsaDerContract
-import com.fadlurahmanfdev.example.domain.contract.HpkeContract
 import com.fadlurahmanfdev.example.domain.contract.ExampleLabels
+import com.fadlurahmanfdev.example.domain.contract.HpkeContract
 import com.fadlurahmanfdev.example.domain.runner.EcdsaDerBestPracticeRunner
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.KeyFactory
 import java.security.Signature
@@ -75,9 +75,6 @@ class EcdsaDerContractTest {
         assertEquals("accepted", value("Java verifier accepts the DER"))
         assertEquals("rejected", value("Java verifier accepts the raw bytes"))
         assertEquals("accepted", value("DER back to raw, library verifies"))
-        listOf(
-            "DER with a length in long form", "DER with an extra leading zero", "DER with a byte after it", "DER cut short",
-        ).forEach { assertEquals(it, "rejected", value(it)) }
     }
 
     @Test

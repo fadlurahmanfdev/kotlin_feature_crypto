@@ -54,7 +54,7 @@ class ECDSAExampleActivity : AlgorithmExampleActivity() {
             "ECDSA_TAMPER" -> runner.runTamperChecks()
             "ECDSA_BEST_PRACTICE" -> bestPractice.run()
             "ECDSA_DER_BEST_PRACTICE" -> derBestPractice.run()
-            "ECDSA_KEYSTORE_SIGN_VERIFY" -> runner.runKeyStoreSignAndVerify(this)
+            "ECDSA_KEYSTORE_SIGN_VERIFY" -> runner.runKeyStoreSignAndVerify()
             else -> return
         }
         showResult(result)

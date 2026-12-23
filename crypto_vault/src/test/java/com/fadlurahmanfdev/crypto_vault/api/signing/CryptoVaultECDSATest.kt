@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa
+package com.fadlurahmanfdev.crypto_vault.api.signing
 
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.assertCode

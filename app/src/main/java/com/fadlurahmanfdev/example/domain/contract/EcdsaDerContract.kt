@@ -1,5 +1,7 @@
 package com.fadlurahmanfdev.example.domain.contract
 
+import java.math.BigInteger
+
 /**
  * The wire form of an ECDSA P-256 signature. A choice of the protocol, so it belongs to the app.
  *
@@ -19,50 +21,30 @@ object EcdsaDerContract {
     private const val COMPONENT_BYTES = 32
     private const val SEQUENCE: Byte = 0x30
     private const val INTEGER: Byte = 0x02
-    private const val SIGN_BIT = 0x80
-    private const val MAX_INTEGER_BYTES = COMPONENT_BYTES + 1
 
     /** DER of a raw 64-byte signature. Throws [IllegalArgumentException] for any other length. */
     fun toDer(raw: ByteArray): ByteArray {
         require(raw.size == 2 * COMPONENT_BYTES) { "a raw P-256 signature is ${2 * COMPONENT_BYTES} bytes" }
-        val r = integer(raw.copyOfRange(0, COMPONENT_BYTES))
-        val s = integer(raw.copyOfRange(COMPONENT_BYTES, raw.size))
-        return byteArrayOf(SEQUENCE, (r.size + s.size).toByte()) + r + s
+        val body = integer(raw.copyOfRange(0, COMPONENT_BYTES)) + integer(raw.copyOfRange(COMPONENT_BYTES, raw.size))
+        return byteArrayOf(SEQUENCE, body.size.toByte()) + body
     }
 
     /** The raw 64 bytes of a DER signature, or null when [der] is not exactly the DER that [toDer] writes. */
-    fun toRaw(der: ByteArray): ByteArray? {
-        if (der.size < 2 || der[0] != SEQUENCE || der[1].toInt() and SIGN_BIT != 0 || der[1].toInt() != der.size - 2) {
-            return null
-        }
-        val (r, afterR) = readInteger(der, 2) ?: return null
-        val (s, afterS) = readInteger(der, afterR) ?: return null
-        return if (afterS == der.size) r + s else null
-    }
+    fun toRaw(der: ByteArray): ByteArray? = runCatching {
+        val rEnd = 4 + der[3]
+        val raw = fixed(der.copyOfRange(4, rEnd)) + fixed(der.copyOfRange(rEnd + 2, der.size))
+        // Strict: writing the numbers again must give the same bytes, so every other form is refused.
+        raw.takeIf { toDer(it).contentEquals(der) }
+    }.getOrNull()
 
-    /** One INTEGER: minimal, positive, with a 0x00 in front only when the top bit would make it negative. */
+    /** BigInteger writes the shortest positive form, with a 0x00 in front when the top bit is set. */
     private fun integer(unsigned: ByteArray): ByteArray {
-        val start = unsigned.indexOfFirst { it != 0.toByte() }.let { if (it == -1) unsigned.size - 1 else it }
-        val value = unsigned.copyOfRange(start, unsigned.size)
-        val body = if (value[0].toInt() and SIGN_BIT != 0) byteArrayOf(0) + value else value
-        return byteArrayOf(INTEGER, body.size.toByte()) + body
+        val value = BigInteger(1, unsigned).toByteArray()
+        return byteArrayOf(INTEGER, value.size.toByte()) + value
     }
 
-    /** Reads the INTEGER at [offset]. Returns the 32-byte value and the offset after it, or null. */
-    private fun readInteger(
-        der: ByteArray,
-        offset: Int,
-    ): Pair<ByteArray, Int>? {
-        if (offset + 2 > der.size || der[offset] != INTEGER) return null
-        val length = der[offset + 1].toInt() and 0xFF
-        val start = offset + 2
-        val end = start + length
-        if (length == 0 || length > MAX_INTEGER_BYTES || end > der.size) return null
-        val first = der[start].toInt() and 0xFF
-        if (first and SIGN_BIT != 0) return null // negative
-        if (length > 1 && first == 0 && der[start + 1].toInt() and SIGN_BIT == 0) return null // not minimal
-        val value = der.copyOfRange(if (first == 0 && length > 1) start + 1 else start, end)
-        if (value.size > COMPONENT_BYTES) return null
-        return ByteArray(COMPONENT_BYTES - value.size) + value to end
+    private fun fixed(value: ByteArray): ByteArray {
+        val digits = value.dropWhile { it == 0.toByte() }.toByteArray()
+        return ByteArray(COMPONENT_BYTES - digits.size) + digits
     }
 }

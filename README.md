@@ -73,8 +73,8 @@ Create each vault with `ClassName.create()`.
 | `api.encryption.CryptoVaultRSAOAEPAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `encrypt`, `decrypt` |
 | `api.signing.CryptoVaultRSAPSS` | yours | `generateKey`, `sign`, `verify` |
 | `api.signing.CryptoVaultRSAPSSAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
-| `api.unknown.ecdsa.CryptoVaultECDSA` | yours | `generateKey`, `sign`, `verify` |
-| `api.unknown.ecdsa.CryptoVaultECDSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
+| `api.signing.CryptoVaultECDSA` | yours | `generateKey`, `sign`, `verify` |
+| `api.signing.CryptoVaultECDSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.unknown.ecdh.CryptoVaultP256` | yours | `generateKey`, `deriveAESKey` |
 | `api.unknown.ecdh.CryptoVaultP256AndroidKeyStore` | Keystore (API 31) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
 | `api.unknown.ecdh.CryptoVaultX25519` | yours | `generateKey`, `derivePublicKey`, `deriveAESKey` |
@@ -640,7 +640,7 @@ Public classes moved into new packages, so change your imports. `unknown` means 
 | `CryptoVaultED25519*`, `CryptoVaultRSAPSS*` | `com.fadlurahmanfdev.crypto_vault.api.signing` |
 | `CryptoVaultHPKE` | `com.fadlurahmanfdev.crypto_vault.api.hybrid` |
 | `CryptoVaultP256*`, `CryptoVaultX25519*` | `com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh` |
-| `CryptoVaultECDSA*` | `com.fadlurahmanfdev.crypto_vault.api.unknown.ecdsa` |
+| `CryptoVaultECDSA*` | `com.fadlurahmanfdev.crypto_vault.api.signing` |
 
 `CryptoVaultKeyManager` and `CryptoVaultCertificateManager` stay in `com.fadlurahmanfdev.crypto_vault.api`.
 
