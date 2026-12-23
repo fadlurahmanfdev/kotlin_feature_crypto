@@ -59,6 +59,12 @@ open class CryptoVaultKeyStoreManager internal constructor() {
         }
 
     /**
+     * Returns `true` when the device has StrongBox or a TEE to keep keys in. Like [isTeeSupported], it can make
+     * a temporary key, so call it off the main thread.
+     */
+    fun isHardwareKeySupported(context: Context): Boolean = isStrongBoxSupported(context) || isTeeSupported()
+
+    /**
      * Tells where the key under [keyStoreAlias] is kept, for a key of any algorithm. A Keystore vault also has
      * `getKeyInfo`, which checks that the key is of its own type.
      *

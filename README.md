@@ -9,7 +9,7 @@ If you find my apps, libraries, or plugins helpful and would like to support the
 
 ---
 
-Android Kotlin cryptography SDK for AES, RSA, ECDSA and ECDH (P-256), Ed25519, X25519 and HPKE. Keys can be held by your code or kept inside Android Keystore (TEE or StrongBox).
+Crypto Vault is a Kotlin library for encryption, signing and key agreement on Android. It covers AES, RSA, ECDSA and ECDH (P-256), Ed25519, X25519 and HPKE. You can hold the keys in your own code, or keep them inside Android Keystore (TEE or StrongBox).
 
 - **Min SDK:** 24
 - **Version:** `4.0.0`
@@ -69,19 +69,19 @@ Create each vault with `ClassName.create()`.
 |---|---|---|
 | `api.encryption.CryptoVaultAES` | yours | `generateKey`, `encrypt`, `decrypt` |
 | `api.encryption.CryptoVaultAESAndroidKeyStore` | Keystore | `generateKey`, `encrypt`, `decrypt` |
-| `api.encryption.CryptoVaultRSAOAEP` | yours | `generateKey`, `encrypt`, `decrypt` |
+| `api.encryption.CryptoVaultRSAOAEP` | yours | `generateKey`, `encrypt`, `decrypt`, `derivePublicKey` |
 | `api.encryption.CryptoVaultRSAOAEPAndroidKeyStore` | Keystore (API 35) | `generateKey`, `getPublicKey`, `getKeyInfo`, `encrypt`, `decrypt` |
-| `api.signing.CryptoVaultRSAPSS` | yours | `generateKey`, `sign`, `verify` |
+| `api.signing.CryptoVaultRSAPSS` | yours | `generateKey`, `sign`, `verify`, `derivePublicKey` |
 | `api.signing.CryptoVaultRSAPSSAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
-| `api.signing.CryptoVaultECDSA` | yours | `generateKey`, `sign`, `verify` |
+| `api.signing.CryptoVaultECDSA` | yours | `generateKey`, `sign`, `verify`, `derivePublicKey` |
 | `api.signing.CryptoVaultECDSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
-| `api.keyagreement.CryptoVaultECDH` | yours | `generateKey`, `deriveAESKey` |
+| `api.keyagreement.CryptoVaultECDH` | yours | `generateKey`, `deriveAESKey`, `derivePublicKey` |
 | `api.keyagreement.CryptoVaultECDHAndroidKeyStore` | Keystore (API 31) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
 | `api.keyagreement.CryptoVaultX25519` | yours | `generateKey`, `derivePublicKey`, `deriveAESKey` |
 | `api.keyagreement.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
-| `api.signing.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify` |
+| `api.signing.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify`, `derivePublicKey` |
 | `api.signing.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
-| `api.hybrid.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt` |
+| `api.hybrid.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt`, `derivePublicKey` |
 | `api.CryptoVaultKeyStoreManager` | Keystore | `isStrongBoxSupported`, `isTeeSupported`, `isHardwareKeySupported`, `getKeyProtectionLevel`, `isKeyExist`, `deleteKey` |
 | `api.CryptoVaultCertificateManager` | Keystore | `getCertificate`, `getCertificateChain`, `getCertificateAlias` |
 
@@ -98,7 +98,7 @@ Every Keystore vault also has `isKeyExist` and `deleteKey`. In every Keystore va
 
 ## What the library does, and what your app does
 
-The rule is simple. If the algorithm needs it, the library owns it. If the algorithm does not need it, your app owns it.
+If the algorithm needs something, the library handles it. Everything else belongs to your app.
 
 Every app has its own contract, and two apps can have different ones. The library only shows how to run the algorithm in general. Your app chooses the parameters.
 
@@ -151,36 +151,9 @@ Any server or app can work with the bytes the library gives, with a standard lib
 - **ECDSA and ECDH (P-256):** only X.509 public keys on the NIST P-256 curve are accepted. A key on another curve, a compressed point, extra bytes or a point that is not on the curve gives `INVALID_KEY`. See [ECDSA (P-256)](#ecdsa-p-256) and [ECDH (P-256)](#ecdh-p-256) for the exact settings, so the other side can match them.
 - **`deriveAESKey`:** key agreement followed by HKDF-SHA256, returning 32 bytes. You pass the HKDF `infoBytes` and `saltBytes`, and the library uses them as they are. `infoBytes` is your app's own description of what the key is for, such as a label, both public keys in a fixed order and the purpose. Both sides must pass the same bytes, or they get different keys. The raw shared secret is never returned.
 
-## Usage
-
-```kotlin
-// AES key in Android Keystore
-val aes = CryptoVaultAESAndroidKeyStore.create()
-aes.generateKey("notes", AESKeyOptions(protection = KeyProtection(userAuthenticationValiditySeconds = 30)))
-val aad = "com.example.notes/v1/note".toByteArray() // what the message is tied to, same on both sides
-val payload = aes.encrypt("notes", "secret".toByteArray(), aad)
-val plain = aes.decrypt("notes", payload, aad)
-
-// Sign in the Keystore, verify anywhere
-val ecdsa = CryptoVaultECDSAAndroidKeyStore.create()
-val publicKey = ecdsa.generateKey("signing")
-val signed = buildSignedMessage(data) // your own contract: label, key ID, challenge, content
-val signature = ecdsa.sign("signing", signed) // 64 bytes
-CryptoVaultECDSA.create().verify(publicKey, signed, signature)
-
-// Agree on a key with a peer
-val p256 = CryptoVaultECDHAndroidKeyStore.create()
-val myPublicKey = p256.generateKey("session") // send this to the peer
-val info = buildKdfInfo(peerPublicKey, myPublicKey) // your own contract, same on both sides
-val sessionKey = p256.deriveAESKey("session", peerPublicKey, info)
-CryptoVaultAES.create().encrypt(sessionKey, data, aadBytes = "com.example.chat/v1/message".toByteArray())
-```
-
-The example above with `userAuthenticationValiditySeconds` needs the user to have authenticated, with `BiometricPrompt` or a device unlock, within the last 30 seconds. Keys that require authentication on **every** use are not supported.
-
 ## Examples by algorithm
 
-Each example is small on purpose. Run them off the main thread and catch `CryptoVaultException`.
+These examples are short. Run them off the main thread and catch `CryptoVaultException`. For every function of every class, see the [API reference](#api-reference).
 
 ### AES
 
@@ -502,42 +475,6 @@ try {
 }
 ```
 
-### Key protection and options
-
-```kotlin
-val vault = CryptoVaultAESAndroidKeyStore.create()
-val keyManager = CryptoVaultKeyStoreManager.create()
-
-vault.generateKey(
-    "secure-notes",
-    AESKeyOptions(
-        protection = KeyProtection(
-            strongBoxBacked = keyManager.isStrongBoxSupported(context), // hardware chip, if the device has one
-            userAuthenticationValiditySeconds = 30,                    // user must unlock in the last 30 seconds
-            unlockedDeviceRequired = true,                             // key only works while unlocked (Android 9+)
-        ),
-    ),
-)
-
-val hasTee = keyManager.isTeeSupported()                    // off the main thread: it makes a temporary key
-val hasHardware = keyManager.isHardwareKeySupported(context)  // StrongBox or TEE, also off the main thread
-val level = keyManager.getKeyProtectionLevel("my-key")      // a key of any algorithm
-```
-
-`userAuthenticationValiditySeconds` needs the user to unlock with `BiometricPrompt` or the device credential first. If the user has not, you get `USER_NOT_AUTHENTICATED`.
-
-### Key manager and certificates
-
-```kotlin
-val keyManager = CryptoVaultKeyStoreManager.create()
-if (keyManager.isKeyExist("notes")) keyManager.deleteKey("notes")
-
-val certificates = CryptoVaultCertificateManager.create()
-val certificate: ByteArray = certificates.getCertificate("signing")              // DER bytes
-val chain: List<ByteArray> = certificates.getCertificateChain("signing")
-val alias: String? = certificates.getCertificateAlias(certificate)               // null if none
-```
-
 ### Handling errors
 
 ```kotlin
@@ -609,6 +546,257 @@ Every method has a `suite` argument. The default is `HPKESuite.X25519`.
 
 **Using both:** check `hpke.isSupported(HPKESuite.X_WING)` on the recipient's device and publish a public key for each suite it supports. Send the suite name with each message so the recipient knows which key to use. The library never switches from X-Wing to X25519 by itself. If your data needs X-Wing, fail instead of falling back.
 
+## API reference
+
+One block per class, with every public function. In these blocks, `data` is the `ByteArray` you want to protect or sign, `aad` and `info` are bytes that your app chooses, `peerPublicKey` comes from the other side, and `context` is an Android `Context`.
+
+Classes: [AES](#cryptovaultaes), [AES Keystore](#cryptovaultaesandroidkeystore), [RSA-OAEP](#cryptovaultrsaoaep), [RSA-OAEP Keystore](#cryptovaultrsaoaepandroidkeystore), [RSA-PSS](#cryptovaultrsapss), [RSA-PSS Keystore](#cryptovaultrsapssandroidkeystore), [ECDSA](#cryptovaultecdsa), [ECDSA Keystore](#cryptovaultecdsaandroidkeystore), [ECDH](#cryptovaultecdh), [ECDH Keystore](#cryptovaultecdhandroidkeystore), [X25519](#cryptovaultx25519), [X25519 Keystore](#cryptovaultx25519androidkeystore), [Ed25519](#cryptovaulted25519), [Ed25519 Keystore](#cryptovaulted25519androidkeystore), [HPKE](#cryptovaulthpke), [Key manager](#cryptovaultkeystoremanager), [Certificates](#cryptovaultcertificatemanager), [Options and results](#options-and-results)
+
+### CryptoVaultAES
+
+AES-256-GCM with a key that you hold.
+
+```kotlin
+val aes = CryptoVaultAES.create()
+val key = aes.generateKey()                      // 32 random bytes
+val payload = aes.encrypt(key, data, aad)        // nonce + cipher text + tag
+val plain = aes.decrypt(key, payload, aad)
+```
+
+### CryptoVaultAESAndroidKeyStore
+
+AES-256-GCM with a key that stays in Android Keystore.
+
+```kotlin
+val vault = CryptoVaultAESAndroidKeyStore.create()
+if (!vault.isKeyExist("notes")) vault.generateKey("notes")
+val payload = vault.encrypt("notes", data, aad)
+val plain = vault.decrypt("notes", payload, aad)
+vault.deleteKey("notes")                         // the payload can never be opened again
+```
+
+### CryptoVaultRSAOAEP
+
+Encrypts a short message, such as an AES key, to an RSA public key.
+
+```kotlin
+val rsa = CryptoVaultRSAOAEP.create()
+val pair = rsa.generateKey()                     // 3072 bits, or generateKey(2048)
+val dataKey = CryptoVaultAES.create().generateKey()
+val wrapped = rsa.encrypt(pair.publicKeyBytes, dataKey)
+val unwrapped = rsa.decrypt(pair.privateKeyBytes, wrapped)
+val publicKey = rsa.derivePublicKey(pair.privateKeyBytes)
+```
+
+### CryptoVaultRSAOAEPAndroidKeyStore
+
+The same, with a private key in Android Keystore. Android 15 (API 35) and above.
+
+```kotlin
+val keyStore = CryptoVaultRSAOAEPAndroidKeyStore.create()
+val publicKey = keyStore.generateKey("rsa-decrypt")
+val samePublicKey = keyStore.getPublicKey("rsa-decrypt")
+val keyInfo = keyStore.getKeyInfo("rsa-decrypt")        // keySize, protectionLevel
+val wrapped = keyStore.encrypt("rsa-decrypt", data)     // data is short, such as an AES key
+val unwrapped = keyStore.decrypt("rsa-decrypt", wrapped)
+```
+
+### CryptoVaultRSAPSS
+
+Signs and verifies with RSA-PSS.
+
+```kotlin
+val pss = CryptoVaultRSAPSS.create()
+val pair = pss.generateKey()
+val signature = pss.sign(pair.privateKeyBytes, data)
+val ok = pss.verify(pair.publicKeyBytes, data, signature)
+val publicKey = pss.derivePublicKey(pair.privateKeyBytes)
+```
+
+### CryptoVaultRSAPSSAndroidKeyStore
+
+RSA-PSS with a private key in Android Keystore.
+
+```kotlin
+val keyStore = CryptoVaultRSAPSSAndroidKeyStore.create()
+val publicKey = keyStore.generateKey("rsa-signing")
+val samePublicKey = keyStore.getPublicKey("rsa-signing")
+val keyInfo = keyStore.getKeyInfo("rsa-signing")
+val signature = keyStore.sign("rsa-signing", data)
+val ok = keyStore.verify("rsa-signing", data, signature)
+```
+
+### CryptoVaultECDSA
+
+Signs and verifies with ECDSA on P-256.
+
+```kotlin
+val ecdsa = CryptoVaultECDSA.create()
+val pair = ecdsa.generateKey()
+val signature = ecdsa.sign(pair.privateKeyBytes, data)   // 64 bytes
+val ok = ecdsa.verify(pair.publicKeyBytes, data, signature)
+val publicKey = ecdsa.derivePublicKey(pair.privateKeyBytes)
+```
+
+### CryptoVaultECDSAAndroidKeyStore
+
+ECDSA with a private key in Android Keystore.
+
+```kotlin
+val keyStore = CryptoVaultECDSAAndroidKeyStore.create()
+val publicKey = keyStore.generateKey("signing")
+val samePublicKey = keyStore.getPublicKey("signing")
+val level = keyStore.getKeyInfo("signing").protectionLevel
+val signature = keyStore.sign("signing", data)
+val ok = keyStore.verify("signing", data, signature)
+```
+
+### CryptoVaultECDH
+
+Agrees on an AES key with a peer on P-256.
+
+```kotlin
+val ecdh = CryptoVaultECDH.create()
+val pair = ecdh.generateKey()
+val key = ecdh.deriveAESKey(pair, peerPublicKey, info)   // optional fourth argument: saltBytes
+val publicKey = ecdh.derivePublicKey(pair.privateKeyBytes)
+```
+
+### CryptoVaultECDHAndroidKeyStore
+
+ECDH with a private key in Android Keystore. Android 12 (API 31) and above.
+
+```kotlin
+val keyStore = CryptoVaultECDHAndroidKeyStore.create()
+val publicKey = keyStore.generateKey("session")
+val samePublicKey = keyStore.getPublicKey("session")
+val level = keyStore.getKeyInfo("session").protectionLevel
+val key = keyStore.deriveAESKey("session", peerPublicKey, info)
+```
+
+### CryptoVaultX25519
+
+Agrees on an AES key with a peer on X25519, on every supported Android version.
+
+```kotlin
+val x25519 = CryptoVaultX25519.create()
+val pair = x25519.generateKey()
+val key = x25519.deriveAESKey(pair.privateKeyBytes, peerPublicKey, info)
+val publicKey = x25519.derivePublicKey(pair.privateKeyBytes)
+```
+
+### CryptoVaultX25519AndroidKeyStore
+
+X25519 with a private key in Android Keystore. Android 13 (API 33) and above.
+
+```kotlin
+val keyStore = CryptoVaultX25519AndroidKeyStore.create()
+val publicKey = keyStore.generateKey("session")
+val samePublicKey = keyStore.getPublicKey("session")
+val level = keyStore.getKeyInfo("session").protectionLevel
+val key = keyStore.deriveAESKey("session", peerPublicKey, info)
+```
+
+### CryptoVaultED25519
+
+Signs and verifies with Ed25519.
+
+```kotlin
+val ed = CryptoVaultED25519.create()
+val pair = ed.generateKey()
+val signature = ed.sign(pair.privateKeyBytes, data)
+val ok = ed.verify(pair.publicKeyBytes, data, signature)
+val publicKey = ed.derivePublicKey(pair.privateKeyBytes)
+```
+
+### CryptoVaultED25519AndroidKeyStore
+
+Ed25519 with a private key in Android Keystore. Android 13 (API 33) and above.
+
+```kotlin
+val keyStore = CryptoVaultED25519AndroidKeyStore.create()
+val publicKey = keyStore.generateKey("ed-key")
+val samePublicKey = keyStore.getPublicKey("ed-key")
+val level = keyStore.getKeyInfo("ed-key").protectionLevel
+val signature = keyStore.sign("ed-key", data)
+val ok = keyStore.verify("ed-key", data, signature)
+```
+
+### CryptoVaultHPKE
+
+Encrypts to a public key. More detail in [HPKE](#hpke).
+
+```kotlin
+val hpke = CryptoVaultHPKE.create()
+val suite = if (hpke.isSupported(HPKESuite.X_WING)) HPKESuite.X_WING else HPKESuite.X25519
+val recipient = hpke.generateKey(suite)
+val payload = hpke.encrypt(recipient.publicKeyBytes, data, info, suite)
+val plain = hpke.decrypt(recipient, payload, info, suite)
+
+// X25519 only: rebuild the public key from the private key
+val x25519Pair = hpke.generateKey()
+val publicKey = hpke.derivePublicKey(x25519Pair.privateKeyBytes)
+```
+
+This picks the suite on one device to keep the example short. In a real app, the sender follows the suite of the recipient's public key.
+
+### CryptoVaultKeyStoreManager
+
+Asks the device what it supports, and looks up or deletes Keystore entries. Every Keystore class has these functions too.
+
+```kotlin
+val keyManager = CryptoVaultKeyStoreManager.create()
+val hasStrongBox = keyManager.isStrongBoxSupported(context)
+val hasTee = keyManager.isTeeSupported()                 // off the main thread: it makes a temporary key
+val hasHardware = keyManager.isHardwareKeySupported(context)  // StrongBox or TEE, also off the main thread
+if (keyManager.isKeyExist("notes")) {
+    val level = keyManager.getKeyProtectionLevel("notes")  // a key of any algorithm
+    keyManager.deleteKey("notes")
+}
+```
+
+### CryptoVaultCertificateManager
+
+Reads the certificate of a Keystore key pair, for example to send an attestation chain.
+
+```kotlin
+val certificates = CryptoVaultCertificateManager.create()
+val certificate = certificates.getCertificate("signing")          // DER bytes
+val chain = certificates.getCertificateChain("signing")
+val alias = certificates.getCertificateAlias(certificate)         // null if none
+```
+
+### Options and results
+
+Every Keystore `generateKey` takes an optional options object.
+
+```kotlin
+val protection = KeyProtection(
+    strongBoxBacked = keyManager.isStrongBoxSupported(context),
+    userAuthenticationValiditySeconds = 30,  // the user must have unlocked in the last 30 seconds
+    unlockedDeviceRequired = true,           // Android 9 and above
+)
+
+val aesOptions = AESKeyOptions(protection)
+val rsaOptions = RSAKeyOptions(keySize = 3072, fallbackKeySize = 2048, protection = protection)
+val ecOptions = ECKeyOptions(protection, attestationChallenge = challengeFromServer)
+val ed25519Options = Ed25519KeyOptions(KeyProtection())  // StrongBox does not support Ed25519
+val x25519Options = X25519KeyOptions(KeyProtection())    // or X25519
+
+CryptoVaultECDSAAndroidKeyStore.create().generateKey("attested-signing", ecOptions)
+```
+
+| Type | What it holds |
+|---|---|
+| `CryptoVaultKeyPair` | `privateKeyBytes` and `publicKeyBytes` of a software key pair |
+| `ECKeyInfo`, `Ed25519KeyInfo`, `X25519KeyInfo` | `protectionLevel` |
+| `RSAKeyInfo` | `keySize` and `protectionLevel` |
+| `KeyProtectionLevel` | `STRONG_BOX`, `TRUSTED_ENVIRONMENT`, `SECURE_HARDWARE` (hardware, kind unknown), `SOFTWARE` or `UNKNOWN` |
+| `HPKESuite` | `X25519` or `X_WING` |
+| `CryptoVaultException` | `code` (see [Errors](#errors)), `message` and `cause` |
+
+`userAuthenticationValiditySeconds` needs the user to unlock with `BiometricPrompt` or the device credential first. If they have not, the call throws `USER_NOT_AUTHENTICATED`. Keys that need authentication on every use are not supported.
+
 ## Errors
 
 The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultErrorCode`:
@@ -623,7 +811,7 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 | `KEY_PERMANENTLY_INVALIDATED` | The key can never be used again (for example the screen lock was removed) | Call `deleteKey`, then generate the key again. Data made with the old key is lost |
 | `USER_NOT_AUTHENTICATED` | The key needs a recent unlock | Authenticate the user, then retry |
 | `INTEGRITY_CHECK_FAILED` | AES, RSA-OAEP or HPKE data was changed or is malformed, or the key or `aadBytes` (AES) or `infoBytes` (HPKE) is wrong. The reason is never said, on purpose | Treat the data as not trusted |
-| `KEY_ALREADY_EXISTS` | A key already exists under the alias (`generateKey` of `CryptoVaultAESAndroidKeyStore`, `CryptoVaultRSAOAEPAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultECDHAndroidKeyStore` and `CryptoVaultED25519AndroidKeyStore`) | Use another alias, or call `deleteKey` first if you accept losing the old key |
+| `KEY_ALREADY_EXISTS` | A key already exists under the alias (`generateKey` of `CryptoVaultAESAndroidKeyStore`, `CryptoVaultRSAOAEPAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultECDHAndroidKeyStore`, `CryptoVaultX25519AndroidKeyStore` and `CryptoVaultED25519AndroidKeyStore`) | Use another alias, or call `deleteKey` first if you accept losing the old key |
 | `KEY_TYPE_MISMATCH` | The alias holds another type of key (for example an EC key where Ed25519 is expected), an EC key made for the other purpose (signing or key agreement), or an RSA key made for the other purpose (OAEP decryption or PSS signing) | Use another alias, or delete the key first |
 | `KEY_NOT_FOUND` | Nothing is stored under the alias | Call `generateKey` first |
 | `ALGORITHM_NOT_SUPPORTED` | The Android version is too old, or the device cannot make this key in Keystore (Ed25519) | Check the version, or use the software class |
