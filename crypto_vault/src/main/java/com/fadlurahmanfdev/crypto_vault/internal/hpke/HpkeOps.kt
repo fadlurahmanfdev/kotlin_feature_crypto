@@ -2,6 +2,7 @@ package com.fadlurahmanfdev.crypto_vault.internal.hpke
 
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
+import com.fadlurahmanfdev.crypto_vault.internal.shared.Curve25519
 import com.fadlurahmanfdev.crypto_vault.internal.shared.Keys
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import com.fadlurahmanfdev.crypto_vault.model.HPKESuite
@@ -19,8 +20,6 @@ import com.google.crypto.tink.subtle.X25519
 import com.google.crypto.tink.util.Bytes
 import com.google.crypto.tink.util.SecretBytes
 import java.security.GeneralSecurityException
-import java.security.InvalidKeyException
-import java.security.MessageDigest
 
 /**
  * HPKE (RFC 9180) in base mode with HKDF-SHA256 and AES-256-GCM. Tink does the scheme. This object adds the
@@ -124,7 +123,7 @@ internal object HpkeOps {
         }
         prepare(suite)
         Keys.requireSize(recipientPublicKeyBytes, publicKeySize(suite), "HPKE public key")
-        if (suite == HPKESuite.X25519 && isUnsafeX25519Point(recipientPublicKeyBytes)) {
+        if (suite == HPKESuite.X25519 && Curve25519.isUnsafeX25519Point(recipientPublicKeyBytes)) {
             throw CryptoVaultException(CryptoVaultErrorCode.INVALID_KEY, "The HPKE public key is not safe to use")
         }
         return rejectingKey { encrypter(publicKey(recipientPublicKeyBytes, suite)).encrypt(plainTextBytes, infoBytes) }
@@ -151,7 +150,7 @@ internal object HpkeOps {
         val encSize = encapsulatedKeyBytes(suite)
         val isWellFormed =
             encryptedBytes.size in (encSize + TAG_BYTES)..(encSize + MAX_PLAIN_TEXT_BYTES + TAG_BYTES) &&
-                (suite != HPKESuite.X25519 || !isUnsafeX25519Point(encryptedBytes.copyOfRange(0, encSize)))
+                (suite != HPKESuite.X25519 || !Curve25519.isUnsafeX25519Point(encryptedBytes.copyOfRange(0, encSize)))
         if (!isWellFormed) throw openFailed(null)
         try {
             return decrypter.decrypt(encryptedBytes, infoBytes)
@@ -163,25 +162,6 @@ internal object HpkeOps {
     /** Every failure to open a payload looks the same, so a caller cannot learn which check failed. */
     private fun openFailed(cause: Throwable?) =
         CryptoVaultException(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED, OPEN_FAILED, cause)
-
-    /**
-     * RFC 9180, section 7.1.4: stop when the X25519 result is all zeros. A point of small order gives zeros
-     * for every private key, so a throw-away key is enough to find it. The result is compared in constant
-     * time and wiped.
-     */
-    private fun isUnsafeX25519Point(point: ByteArray): Boolean {
-        val probe = X25519.generatePrivateKey()
-        var secret: ByteArray? = null
-        return try {
-            secret = X25519.computeSharedSecret(probe, point)
-            MessageDigest.isEqual(secret, ByteArray(X25519_KEY_BYTES))
-        } catch (expectedBadPoint: InvalidKeyException) {
-            true
-        } finally {
-            probe.fill(0)
-            secret?.fill(0)
-        }
-    }
 
     private fun parameters(suite: HPKESuite): HpkeParameters =
         HpkeParameters.builder()

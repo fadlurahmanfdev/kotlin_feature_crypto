@@ -4,6 +4,9 @@ import android.os.Build
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
+import com.google.crypto.tink.subtle.X25519
+import java.security.InvalidKeyException
+import java.security.MessageDigest
 
 /** Converts Curve25519 public keys between their 32 raw bytes and X.509 (RFC 8410). */
 internal object Curve25519 {
@@ -41,6 +44,25 @@ internal object Curve25519 {
     fun x25519Encoded(raw: ByteArray): ByteArray {
         Keys.requireSize(raw, KEY_SIZE_BYTES, "X25519 public key")
         return X25519_PREFIX + raw
+    }
+
+    /**
+     * RFC 9180, section 7.1.4: stop when the X25519 result is all zeros. A point of small order gives zeros
+     * for every private key, so a throw-away key is enough to find it. The result is compared in constant
+     * time and wiped.
+     */
+    fun isUnsafeX25519Point(point: ByteArray): Boolean {
+        val probe = X25519.generatePrivateKey()
+        var secret: ByteArray? = null
+        return try {
+            secret = X25519.computeSharedSecret(probe, point)
+            MessageDigest.isEqual(secret, ByteArray(KEY_SIZE_BYTES))
+        } catch (expectedBadPoint: InvalidKeyException) {
+            true
+        } finally {
+            probe.fill(0)
+            secret?.fill(0)
+        }
     }
 
     fun requireKeystoreSupport(protection: KeyProtection = KeyProtection()) {

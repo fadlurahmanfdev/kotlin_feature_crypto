@@ -79,9 +79,8 @@ class AndroidKeyStoreVaultTest {
         val second = vault.encrypt(alias, data, aad)
 
         assertArrayEquals(data, vault.decrypt(alias, first, aad))
-        assertEquals(1 + 12 + data.size + 16, first.size)
-        assertEquals(1, first[0].toInt())
-        assertFalse(first.copyOfRange(1, 13).contentEquals(second.copyOfRange(1, 13)))
+        assertEquals(12 + data.size + 16, first.size)
+        assertFalse(first.copyOfRange(0, 12).contentEquals(second.copyOfRange(0, 12)))
         assertTrue(vault.isKeyExist(alias))
     }
 
@@ -224,8 +223,8 @@ class AndroidKeyStoreVaultTest {
         val pss = CryptoVaultRSAPSSAndroidKeyStore.create()
         val oaepAlias = alias("rsa_purpose_oaep")
         val pssAlias = alias("rsa_purpose_pss")
-        oaep.generateKey(oaepAlias, RSAKeyOptions(keySize = 2048))
-        pss.generateKey(pssAlias, RSAKeyOptions(keySize = 2048))
+        oaep.generateKey(oaepAlias, RSAKeyOptions(keySize = 2048, fallbackKeySize = null))
+        pss.generateKey(pssAlias, RSAKeyOptions(keySize = 2048, fallbackKeySize = null))
 
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { pss.sign(oaepAlias, data) }
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { oaep.decrypt(pssAlias, ByteArray(256)) }
