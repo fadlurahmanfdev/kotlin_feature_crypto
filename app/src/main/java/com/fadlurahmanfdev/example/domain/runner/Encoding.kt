@@ -7,6 +7,15 @@ import com.fadlurahmanfdev.example.data.ResultLine
 
 internal fun ByteArray.base64(): String = Base64.encodeToString(this, Base64.NO_WRAP)
 
+/** The lines an example shows, added one step at a time. */
+internal class DemoLog {
+    val lines = mutableListOf<ResultLine>()
+
+    fun add(label: String, value: Any) {
+        lines += ResultLine(label, value.toString())
+    }
+}
+
 /** Runs a scenario and shows a vault failure as its result. */
 internal fun scenario(title: String, lines: () -> List<ResultLine>): ExampleResult {
     val result = try {
