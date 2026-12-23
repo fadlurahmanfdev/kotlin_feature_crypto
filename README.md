@@ -94,7 +94,7 @@ Methods that need a newer Android are marked with `@RequiresApi`. Lint reports a
 | `CryptoVaultECDHAndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 12 (API 31) |
 | `CryptoVaultX25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 13 (API 33) |
 
-Every Keystore vault also has `isKeyExist` and `deleteKey`. In every Keystore vault, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken, so a key is never replaced by mistake. Call `deleteKey` first when you want to replace one.
+Every Keystore vault also has `isKeyExist` and `deleteKey`. In every Keystore vault, `generateKey` throws `KEY_ALREADY_EXISTS` when the alias is taken, so a key is never replaced by mistake, also when several threads call it at once. This does not cover two processes of one app that use the same alias. Call `deleteKey` first when you want to replace one.
 
 ## What the library does, and what your app does
 

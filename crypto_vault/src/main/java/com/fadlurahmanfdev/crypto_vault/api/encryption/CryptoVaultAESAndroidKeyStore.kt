@@ -2,8 +2,6 @@ package com.fadlurahmanfdev.crypto_vault.api.encryption
 
 import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
-import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
-import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.internal.aes.AesAead
 import com.fadlurahmanfdev.crypto_vault.internal.shared.AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
@@ -51,26 +49,22 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultKeyStoreM
         options: AESKeyOptions = AESKeyOptions(),
     ) {
         vaultCall("generate an AES key") {
-            if (AndroidKeyStore.contains(keyStoreAlias)) {
-                throw CryptoVaultException(
-                    CryptoVaultErrorCode.KEY_ALREADY_EXISTS,
-                    "A Keystore entry already exists for alias \"$keyStoreAlias\". Delete it first to replace it.",
-                )
+            AndroidKeyStore.createNew(keyStoreAlias) {
+                val spec =
+                    AndroidKeyStore.spec(
+                        keyStoreAlias,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                        options.protection,
+                    ) {
+                        setKeySize(KEY_BITS)
+                        setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        setRandomizedEncryptionRequired(true)
+                    }
+                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, AndroidKeyStore.PROVIDER)
+                generator.init(spec)
+                generator.generateKey()
             }
-            val spec =
-                AndroidKeyStore.spec(
-                    keyStoreAlias,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                    options.protection,
-                ) {
-                    setKeySize(KEY_BITS)
-                    setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    setRandomizedEncryptionRequired(true)
-                }
-            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, AndroidKeyStore.PROVIDER)
-            generator.init(spec)
-            generator.generateKey()
         }
     }
 

@@ -40,6 +40,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 @RunWith(AndroidJUnit4::class)
 class AndroidKeyStoreVaultTest {
@@ -119,6 +122,26 @@ class AndroidKeyStoreVaultTest {
 
         // The new key cannot open what the old key made.
         assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) { vault.decrypt(alias, payload, aad) }
+    }
+
+    @Test
+    fun aes_generate_key_from_many_threads_makes_exactly_one_key() {
+        val vault = CryptoVaultAESAndroidKeyStore.create()
+        val alias = alias("aes_race")
+        val start = CountDownLatch(1)
+        val made = AtomicInteger()
+        val threads =
+            List(8) {
+                thread {
+                    start.await()
+                    runCatching { vault.generateKey(alias) }.onSuccess { made.incrementAndGet() }
+                }
+            }
+
+        start.countDown()
+        threads.forEach { it.join() }
+
+        assertEquals(1, made.get())
     }
 
     @Test

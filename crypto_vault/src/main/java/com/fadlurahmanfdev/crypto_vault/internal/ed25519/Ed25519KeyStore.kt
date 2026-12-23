@@ -27,26 +27,27 @@ internal object Ed25519KeyStore {
     ): ByteArray {
         AndroidKeyStore.requireAlias(alias)
         Curve25519.requireKeystoreSupport(options.protection)
-        AndroidKeyStore.requireNewAlias(alias)
-        AndroidKeyStore.requireChallenge(options.attestationChallenge)
-        val spec =
-            AndroidKeyStore.spec(alias, KeyProperties.PURPOSE_SIGN, options.protection) {
-                setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
-                // Ed25519 hashes inside the algorithm.
-                setDigests(KeyProperties.DIGEST_NONE)
-                options.attestationChallenge?.let { setAttestationChallenge(it) }
-            }
-        val generated =
-            try {
-                AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec)
-            } catch (e: InvalidAlgorithmParameterException) {
-                throw CryptoVaultException(
-                    CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
-                    "This device cannot make Ed25519 keys in Android Keystore",
-                    e,
-                )
-            }
-        return Curve25519.rawPublicKey(generated.public.encoded)
+        return AndroidKeyStore.createNew(alias) {
+            AndroidKeyStore.requireChallenge(options.attestationChallenge)
+            val spec =
+                AndroidKeyStore.spec(alias, KeyProperties.PURPOSE_SIGN, options.protection) {
+                    setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
+                    // Ed25519 hashes inside the algorithm.
+                    setDigests(KeyProperties.DIGEST_NONE)
+                    options.attestationChallenge?.let { setAttestationChallenge(it) }
+                }
+            val generated =
+                try {
+                    AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec)
+                } catch (e: InvalidAlgorithmParameterException) {
+                    throw CryptoVaultException(
+                        CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
+                        "This device cannot make Ed25519 keys in Android Keystore",
+                        e,
+                    )
+                }
+            Curve25519.rawPublicKey(generated.public.encoded)
+        }
     }
 
     /** The key pair under [alias]. A key of another type, such as an EC key, is `KEY_TYPE_MISMATCH`. */
