@@ -1,6 +1,8 @@
 package com.fadlurahmanfdev.example.domain.runner
 
 import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEP
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEPAndroidKeyStore
@@ -75,6 +77,7 @@ class RsaExampleRunner(
         )
     }
 
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     fun runKeystoreEncryptDecrypt(appContext: Context): ExampleResult =
         scenario("RSA-OAEP decrypt with an Android Keystore key") {
             val alias = "example_rsa_oaep"

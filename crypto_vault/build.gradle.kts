@@ -14,7 +14,7 @@ plugins {
 
 android {
     namespace = "com.fadlurahmanfdev.crypto_vault"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         minSdk = 24

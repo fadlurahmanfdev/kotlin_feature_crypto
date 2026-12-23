@@ -26,7 +26,7 @@ class CryptoVaultRSAOAEPTest {
     private val secret = ByteArray(32).also { SecureRandom().nextBytes(it) }
 
     /** The scheme, written here on purpose and not with the library code. */
-    private fun oaep() = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)
+    private fun oaep() = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT)
 
     private fun javaKeys(pair: com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair) =
         KeyFactory.getInstance("RSA").let {
@@ -143,7 +143,7 @@ class CryptoVaultRSAOAEPTest {
                 init(
                     Cipher.ENCRYPT_MODE,
                     publicKey,
-                    OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT),
+                    OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT),
                 )
                 doFinal(secret)
             }

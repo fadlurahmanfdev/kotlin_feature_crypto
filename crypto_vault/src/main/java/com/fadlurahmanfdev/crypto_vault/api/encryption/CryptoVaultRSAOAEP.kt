@@ -11,7 +11,7 @@ import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
  * [CryptoVaultRSAOAEPAndroidKeyStore] when the private key can stay on the device.
  *
  * Scheme, written as Java names, for the other side: `RSA/ECB/OAEPWithSHA-256AndMGF1Padding` with
- * `OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)`.
+ * `OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT)`.
  *
  * Formats:
  * - Public key: X.509 SubjectPublicKeyInfo DER, 2048 to 4096 bits, exponent 65537. Anything else is
@@ -22,8 +22,8 @@ import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
  * What this class does (flow):
  *
  * Needed by RSA-OAEP itself:
- * - Uses one fixed set of parameters: OAEP hash SHA-256, MGF1 hash SHA-1 and an empty label. Both sides must use
- *   the same set. The MGF1 hash is SHA-1 because every Android Keystore supports it. The label is optional in
+ * - Uses one fixed set of parameters: OAEP hash SHA-256, MGF1 hash SHA-256 and an empty label. Both sides must use
+ *   the same set. The label is optional in
  *   RFC 8017. It is always empty here, because Android Keystore accepts only an empty one.
  * - Encrypts at most the modulus size minus 66 bytes (RFC 8017, section 7.1.1): 190 bytes for a 2048-bit key and
  *   318 for a 3072-bit key. More is `INVALID_ARGUMENT`.

@@ -11,10 +11,9 @@ import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
 
 /**
- * RSA-OAEP (RFC 8017) with SHA-256, MGF1 with SHA-1 (the only MGF1 digest that every Android Keystore
- * accepts) and an empty label. It encrypts a short message and nothing else: no payload layout, no version and
- * no label. What the caller does with the bytes is the caller's contract. Software and Keystore keys share this
- * code.
+ * RSA-OAEP (RFC 8017) with SHA-256, MGF1 with SHA-256 and an empty label. It encrypts a short message and
+ * nothing else: no payload layout, no version and no label. What the caller does with the bytes is the caller's
+ * contract. Software and Keystore keys share this code.
  *
  * Any failure to decrypt ends in the same exception, so a caller cannot tell which check failed.
  */
@@ -68,7 +67,7 @@ internal object RsaOaepOps {
         }
     }
 
-    private fun oaepSpec() = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)
+    private fun oaepSpec() = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT)
 
     private fun openFailed() = CryptoVaultException(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED, OPEN_FAILED)
 }

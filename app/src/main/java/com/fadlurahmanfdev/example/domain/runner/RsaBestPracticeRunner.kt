@@ -53,7 +53,7 @@ class RsaBestPracticeRunner(
                 ResultLine("contract", "version | key ID | wrapped key (modulus length) | AES payload"),
                 ResultLine("payload size", "${payload.size} bytes = $headerBytes header + $modulusBytes wrapped key + ${payload.size - headerBytes - modulusBytes} AES"),
                 ResultLine("most that RSA can wrap", "${modulusBytes - OAEP_OVERHEAD_BYTES} bytes, so only a 32-byte AES key goes in"),
-                ResultLine("wrap parameters", "OAEP SHA-256, MGF1 SHA-1 (Android Keystore needs it), empty label"),
+                ResultLine("wrap parameters", "OAEP SHA-256, MGF1 SHA-256, empty label"),
                 ResultLine("opened", open()?.let { String(it) } ?: "rejected"),
                 ResultLine("two messages, two wrapped keys", (payload.copyOfRange(headerBytes, headerBytes + modulusBytes).contentEquals(RsaKeyTransportContract.seal(oaep, aes, key.publicKeyBytes, keyId, label, recordId, plainText).copyOfRange(headerBytes, headerBytes + modulusBytes)).not()).toString()),
                 ResultLine("other private key", (open(privateKey = other.privateKeyBytes) != null).verdict()),

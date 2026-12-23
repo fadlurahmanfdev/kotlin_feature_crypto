@@ -70,7 +70,7 @@ Create each vault with `ClassName.create()`.
 | `api.encryption.CryptoVaultAES` | yours | `generateKey`, `encrypt`, `decrypt` |
 | `api.encryption.CryptoVaultAESAndroidKeyStore` | Keystore | `generateKey`, `encrypt`, `decrypt` |
 | `api.encryption.CryptoVaultRSAOAEP` | yours | `generateKey`, `encrypt`, `decrypt` |
-| `api.encryption.CryptoVaultRSAOAEPAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `encrypt`, `decrypt` |
+| `api.encryption.CryptoVaultRSAOAEPAndroidKeyStore` | Keystore (API 35) | `generateKey`, `getPublicKey`, `getKeyInfo`, `encrypt`, `decrypt` |
 | `api.signing.CryptoVaultRSAPSS` | yours | `generateKey`, `sign`, `verify` |
 | `api.signing.CryptoVaultRSAPSSAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.signing.CryptoVaultECDSA` | yours | `generateKey`, `sign`, `verify` |
@@ -90,6 +90,7 @@ Methods that need a newer Android are marked with `@RequiresApi`. Lint reports a
 | Methods | Android |
 |---|---|
 | `CryptoVaultED25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` | 13 (API 33) |
+| `CryptoVaultRSAOAEPAndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `encrypt`, `decrypt` | 15 (API 35) |
 | `CryptoVaultECDHAndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 12 (API 31) |
 | `CryptoVaultX25519AndroidKeyStore`: `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` | 13 (API 33) |
 
@@ -127,7 +128,7 @@ Any server or app can work with the bytes the library gives, with a standard lib
 | HPKE | RFC 9180 base mode, HKDF-SHA256, AES-256-GCM, payload `enc \| cipher text \| tag`, context in `info` only, empty `aad` | Any RFC 9180 library in base mode, with the same suite, the same `info` and an empty `aad` |
 | Ed25519 | RFC 8032, raw 32-byte keys, 64-byte signature | `Signature.getInstance("Ed25519")` (Java 15 and newer), or BouncyCastle |
 | ECDSA | P-256, SHA-256, X.509 public key, raw `r \| s` signature (64 bytes) | `Signature.getInstance("SHA256withECDSAinP1363Format")` (Java 9 and newer) reads the raw form. `SHA256withECDSA` reads DER: [convert in your app](#ecdsa-p-256) |
-| RSA-OAEP | OAEP SHA-256, MGF1 SHA-1, empty label | See [RSA](#rsa) |
+| RSA-OAEP | OAEP SHA-256, MGF1 SHA-256, empty label | See [RSA](#rsa) |
 | RSA-PSS | PSS SHA-256, MGF1 SHA-256, 32-byte salt | See [RSA](#rsa) |
 | X25519 | RFC 7748, raw 32-byte keys, then HKDF-SHA256 with your `saltBytes` and `infoBytes` | `XDH` with `NamedParameterSpec.X25519` (Java 11 and newer), or BouncyCastle, then your own HKDF-SHA256 over the secret. See [X25519](#x25519) |
 | ECDH | P-256 agreement, then HKDF-SHA256 with your `saltBytes` and `infoBytes` | `KeyAgreement.getInstance("ECDH")`, then your own HKDF-SHA256 over the secret. See [ECDH](#ecdh-p-256) |
@@ -224,7 +225,7 @@ Use RSA when a peer requires it. Prefer [HPKE](#hpke) to encrypt, and [Ed25519](
 
 ```kotlin
 // Encrypt a key for a recipient, who holds the private key in Android Keystore
-val keyStore = CryptoVaultRSAOAEPAndroidKeyStore.create()
+val keyStore = CryptoVaultRSAOAEPAndroidKeyStore.create()         // Android 15 (API 35) and above
 val publicKey = keyStore.generateKey("rsa-decrypt")                  // 3072 bits, 2048 if the device cannot
 val info = keyStore.getKeyInfo("rsa-decrypt")                        // real size and protection level
 val aes = CryptoVaultAES.create()
@@ -255,14 +256,14 @@ Generating an RSA key takes seconds on a phone. Do it once, off the main thread.
 
 | Item | Value |
 |---|---|
-| Encrypt | `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`, OAEP hash SHA-256, MGF1 hash **SHA-1**, empty label |
+| Encrypt | `RSA/ECB/OAEPWithSHA-256AndMGF1Padding`, OAEP hash SHA-256, MGF1 hash **SHA-256**, empty label |
 | Size of the encrypted bytes | Exactly the size of the modulus: 384 bytes for a 3072-bit key, 256 bytes for a 2048-bit key |
 | Most that can be encrypted | The size of the modulus minus 66 bytes: 190 bytes for 2048 bits, 318 for 3072 bits. More gives `INVALID_ARGUMENT` |
 
-MGF1 uses SHA-1 because every Android Keystore supports it, so software keys and Keystore keys decrypt each other's bytes. In Java the recipient writes it like this:
+These are the settings of JWE `RSA-OAEP-256` and of `rsaEncryptionOAEPSHA256` on Apple platforms. `CryptoVaultRSAOAEP` works on every supported Android version. `CryptoVaultRSAOAEPAndroidKeyStore` needs Android 15 (API 35), the first version where a Keystore key can use MGF1 with SHA-256, and throws `ALGORITHM_NOT_SUPPORTED` below it. In Java the recipient writes it like this:
 
 ```java
-OAEPParameterSpec oaep = new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT);
+OAEPParameterSpec oaep = new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT);
 Cipher cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
 cipher.init(Cipher.DECRYPT_MODE, privateKey, oaep);
 byte[] message = cipher.doFinal(encrypted); // for example the AES key, then open the AES payload with it
@@ -748,7 +749,9 @@ What changed:
 
 - **`encrypt` and `decrypt` keep their names but take a short message only.** RSA no longer encrypts your data. It encrypts at most the size of the modulus minus 66 bytes (190 bytes for 2048 bits), such as a new AES-256 key. Longer input gives `INVALID_ARGUMENT`. Encrypt the data with `CryptoVaultAES`, and pack the encrypted key and the AES payload in a layout that you and the other side agree on. **3.x ciphertext cannot be opened by 4.0.0.** The settings the other side must use are in [RSA](#rsa).
 - `sign` and `verify` sign exactly the bytes you pass. The library adds no label or context. What the bytes hold is your contract with the verifier.
-- `RSAEncryptionPadding`, `RSASignaturePadding` and PKCS#1 v1.5 are gone, for encryption and for signatures. OAEP (SHA-256, MGF1 with SHA-1) and PSS (SHA-256, MGF1 with SHA-256, 32-byte salt) are the only schemes.
+- `RSAEncryptionPadding`, `RSASignaturePadding` and PKCS#1 v1.5 are gone, for encryption and for signatures. OAEP (SHA-256, MGF1 with SHA-256) and PSS (SHA-256, MGF1 with SHA-256, 32-byte salt) are the only schemes.
+- `CryptoVaultRSAOAEPAndroidKeyStore` needs Android 15 (API 35).
+- If you used an earlier 4.0.0 build, its OAEP used MGF1 with SHA-1. Decrypt that data before you update. Then delete each Keystore OAEP key, generate a new one and register its public key again.
 - One key has one job. A 3.x Keystore key could encrypt and sign; 4.0.0 Keystore keys cannot. Make a key for each job with a different alias.
 - The default key size is 3072 bits, not 2048. `RSAKeyOptions` is now `RSAKeyOptions(keySize, fallbackKeySize, protection, attestationChallenge)`. With the default, a device that cannot make a 3072-bit key makes a 2048-bit key. Pass `fallbackKeySize = null` to fail instead.
 - A public key outside 2048 to 4096 bits or with an exponent other than 65537 gives `INVALID_KEY`.
