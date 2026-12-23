@@ -82,7 +82,7 @@ ephemeral key or a recipient key. The app decides both. Every class must follow 
 - Every algorithm that makes keys has `generateKey`. The same call serves a one-time key and a kept key. A
   Keystore class has `deleteKey`. The library has no helper that deletes a key after a block or a timer: when a
   key is deleted is the app's choice, and the sample app shows one way (`withEphemeralKey`).
-- Every call takes only what the operation needs. Public-only calls (`verify`, `wrapKey`, HPKE `encrypt`) take
+- Every call takes only what the operation needs. Public-only calls (`verify`, `encrypt`) take
   public key bytes. Private calls take private key bytes, or a pair when the algorithm needs both (HPKE
   `decrypt`, ECDH `deriveAESKey`). Each software class has `derivePublicKey` where the public key can be derived.
 - Any party can call any method. A symmetric call (`deriveAESKey`) gives the same key from either side, whatever

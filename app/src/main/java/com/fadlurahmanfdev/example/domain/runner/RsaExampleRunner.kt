@@ -2,7 +2,6 @@ package com.fadlurahmanfdev.example.domain.runner
 
 import android.content.Context
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
-import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAES
 import com.fadlurahmanfdev.crypto_vault.api.unknown.rsa.CryptoVaultRSAOAEP
 import com.fadlurahmanfdev.crypto_vault.api.unknown.rsa.CryptoVaultRSAOAEPAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.unknown.rsa.CryptoVaultRSAPSS
@@ -14,52 +13,49 @@ import com.fadlurahmanfdev.example.data.ResultLine
 
 /**
  * Flow only: the raw Crypto Vault calls, with no contract. What the bytes mean (labels, versions, key IDs,
- * layouts) is the app's choice: see the best-practice example of this algorithm.
+ * layouts) is the app's choice: see the best-practice example of this algorithm, which also shows how RSA-OAEP
+ * and AES work together.
  */
 class RsaExampleRunner(
     private val oaep: CryptoVaultRSAOAEP = CryptoVaultRSAOAEP.create(),
     private val oaepKeyStore: CryptoVaultRSAOAEPAndroidKeyStore = CryptoVaultRSAOAEPAndroidKeyStore.create(),
     private val pss: CryptoVaultRSAPSS = CryptoVaultRSAPSS.create(),
     private val pssKeyStore: CryptoVaultRSAPSSAndroidKeyStore = CryptoVaultRSAPSSAndroidKeyStore.create(),
-    private val aes: CryptoVaultAES = CryptoVaultAES.create(),
     private val keyManager: CryptoVaultKeyManager = CryptoVaultKeyManager.create(),
 ) {
     private val message = "Transfer 10 to account 42"
-    // Any bytes both sides agree on. A best-practice layout is in RsaBestPracticeRunner.
-    private val aad = "rsa-oaep-demo".toByteArray()
 
-    /**
-     * RSA wraps a small key and AES encrypts the data. How the two are packed is this app's own contract: here
-     * the payload is the wrapped key (as long as the modulus) followed by the AES payload.
-     */
-    private fun seal(
-        publicKey: ByteArray,
-        plainText: ByteArray,
-    ): ByteArray {
-        val aesKey = aes.generateKey()
-        return oaep.wrapKey(publicKey, aesKey) + aes.encrypt(aesKey, plainText, aad)
-    }
-
-    private fun open(
-        unwrap: (ByteArray) -> ByteArray,
-        modulusBytes: Int,
-        payload: ByteArray,
-    ): ByteArray {
-        val aesKey = unwrap(payload.copyOfRange(0, modulusBytes))
-        return aes.decrypt(aesKey, payload.copyOfRange(modulusBytes, payload.size), aad)
-    }
-
-    fun runEncryptDecrypt(): ExampleResult = scenario("RSA-OAEP wrap a key and encrypt with AES") {
+    fun runEncryptDecrypt(): ExampleResult = scenario("RSA-OAEP encrypt and decrypt") {
         val key = oaep.generateKey()
-        val payload = seal(key.publicKeyBytes, message.toByteArray())
-        val decrypted = open({ oaep.unwrapKey(key.privateKeyBytes, it) }, 384, payload)
+        val encrypted = oaep.encrypt(key.publicKeyBytes, message.toByteArray())
+        val second = oaep.encrypt(key.publicKeyBytes, message.toByteArray())
         listOf(
             ResultLine("message", message),
             ResultLine("public key", key.publicKeyBytes.base64()),
-            ResultLine("payload (wrapped key | AES payload)", payload.base64()),
-            ResultLine("payload size", "${payload.size} bytes"),
-            ResultLine("decrypted", String(decrypted)),
+            ResultLine("encrypted (${encrypted.size} bytes, the size of the modulus)", encrypted.base64()),
+            ResultLine("second encrypted, same input", second.base64()),
+            ResultLine("decrypted", String(oaep.decrypt(key.privateKeyBytes, encrypted))),
         )
+    }
+
+    fun runLimitsAndFailures(): ExampleResult = scenario("RSA-OAEP limits and failures") {
+        // 2048-bit keys are quicker to make. OAEP encrypts at most the modulus size minus 66 bytes: 190 bytes.
+        val key = oaep.generateKey(2048)
+        val encrypted = oaep.encrypt(key.publicKeyBytes, message.toByteArray())
+        val changed = encrypted.copyOf().also { it[it.lastIndex] = (it.last() + 1).toByte() }
+
+        // The first three fail while decrypting and must look the same.
+        val rows = listOf(
+            "wrong key" to runCatching { oaep.decrypt(oaep.generateKey(2048).privateKeyBytes, encrypted) },
+            "changed byte" to runCatching { oaep.decrypt(key.privateKeyBytes, changed) },
+            "short input" to runCatching { oaep.decrypt(key.privateKeyBytes, ByteArray(5)) },
+            "191 bytes to encrypt" to runCatching { oaep.encrypt(key.publicKeyBytes, ByteArray(191)) },
+        ).map { (label, result) -> ResultLine(label, result.exceptionOrNull()?.message ?: "no error") }
+
+        listOf(ResultLine("most that fits", "190 bytes = 256 (modulus) - 66")) +
+            rows.take(3) +
+            ResultLine("same error for all", (rows.take(3).map { it.value }.distinct().size == 1).toString()) +
+            rows.drop(3)
     }
 
     fun runSignVerify(): ExampleResult = scenario("RSA-PSS sign and verify") {
@@ -80,22 +76,21 @@ class RsaExampleRunner(
     }
 
     fun runKeystoreEncryptDecrypt(appContext: Context): ExampleResult =
-        scenario("RSA-OAEP unwrap with an Android Keystore key") {
+        scenario("RSA-OAEP decrypt with an Android Keystore key") {
             val alias = "example_rsa_oaep"
             if (oaepKeyStore.isKeyExist(alias)) oaepKeyStore.deleteKey(alias)
             val protection = KeyProtection(strongBoxBacked = keyManager.isStrongBoxSupported(appContext))
             val publicKey = oaepKeyStore.generateKey(alias, RSAKeyOptions(protection = protection))
             val info = oaepKeyStore.getKeyInfo(alias)
-            val payload = seal(publicKey, message.toByteArray())
-            val decrypted = open({ oaepKeyStore.unwrapKey(alias, it) }, info.keySize / 8, payload)
+            val encrypted = oaep.encrypt(publicKey, message.toByteArray())
             listOf(
                 ResultLine("message", message),
                 ResultLine("alias", alias),
                 ResultLine("key size", "${info.keySize} bits"),
                 ResultLine("protection level", info.protectionLevel.name),
                 ResultLine("public key", publicKey.base64()),
-                ResultLine("encrypted by software vault", payload.base64()),
-                ResultLine("decrypted with the Keystore key", String(decrypted)),
+                ResultLine("encrypted by software vault", encrypted.base64()),
+                ResultLine("decrypted with the Keystore key", String(oaepKeyStore.decrypt(alias, encrypted))),
             )
         }
 

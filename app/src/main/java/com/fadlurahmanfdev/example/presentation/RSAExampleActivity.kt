@@ -21,8 +21,14 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
         FeatureModel(
             featureIcon = R.drawable.ic_scenario_encrypt,
             title = "Flow: Encrypt and decrypt (OAEP)",
-            desc = "Raw calls: wrap a fresh AES key with RSA-OAEP, encrypt with AES, and open the payload.",
+            desc = "Raw calls: encrypt a short message with a public key and decrypt it with the private key.",
             enum = "RSA_OAEP",
+        ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_scenario_encrypt,
+            title = "Flow: Limits and failures (OAEP)",
+            desc = "The most OAEP can encrypt. Wrong key, changed byte and short input give one error.",
+            enum = "RSA_OAEP_LIMITS",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_rsa,
@@ -33,7 +39,7 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
         FeatureModel(
             featureIcon = R.drawable.ic_scenario_encrypt,
             title = "Flow: Decrypt with Keystore key (OAEP)",
-            desc = "Create a decryption key in Android Keystore and open a payload that the software vault made.",
+            desc = "Create a decryption key in Android Keystore and decrypt what the software vault encrypted.",
             enum = "RSA_KEYSTORE_OAEP",
         ),
         FeatureModel(
@@ -59,6 +65,7 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
     override fun onClicked(item: FeatureModel) {
         val run: () -> ExampleResult = when (item.enum) {
             "RSA_OAEP" -> runner::runEncryptDecrypt
+            "RSA_OAEP_LIMITS" -> runner::runLimitsAndFailures
             "RSA_PSS" -> runner::runSignVerify
             "RSA_OAEP_BEST_PRACTICE" -> oaepBestPractice::run
             "RSA_PSS_BEST_PRACTICE" -> pssBestPractice::run

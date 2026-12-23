@@ -122,7 +122,7 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
-    fun rsa_oaep_unwraps_what_the_software_vault_wraps() {
+    fun rsa_oaep_decrypts_what_the_software_vault_encrypts() {
         val vault = CryptoVaultRSAOAEPAndroidKeyStore.create()
         val software = CryptoVaultRSAOAEP.create()
         val alias = alias("rsa_oaep")
@@ -134,10 +134,10 @@ class AndroidKeyStoreVaultTest {
         assertArrayEquals(publicKey, vault.getPublicKey(alias))
         assertTrue(info.keySize == 3072 || info.keySize == 2048)
         assertNotEquals(KeyProtectionLevel.UNKNOWN, info.protectionLevel)
-        assertArrayEquals(secret, vault.unwrapKey(alias, vault.wrapKey(alias, secret)))
-        assertArrayEquals(secret, vault.unwrapKey(alias, software.wrapKey(publicKey, secret)))
+        assertArrayEquals(secret, vault.decrypt(alias, vault.encrypt(alias, secret)))
+        assertArrayEquals(secret, vault.decrypt(alias, software.encrypt(publicKey, secret)))
         assertCode(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED) {
-            vault.unwrapKey(alias, software.wrapKey(software.generateKey(2048).publicKeyBytes, secret))
+            vault.decrypt(alias, software.encrypt(software.generateKey(2048).publicKeyBytes, secret))
         }
     }
 
@@ -184,7 +184,7 @@ class AndroidKeyStoreVaultTest {
         pss.generateKey(pssAlias, RSAKeyOptions(keySize = 2048))
 
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { pss.sign(oaepAlias, data) }
-        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { oaep.unwrapKey(pssAlias, ByteArray(256)) }
+        assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) { oaep.decrypt(pssAlias, ByteArray(256)) }
         assertCode(CryptoVaultErrorCode.KEY_ALREADY_EXISTS) { oaep.generateKey(oaepAlias) }
         assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { oaep.getKeyInfo(alias("rsa_missing")) }
     }

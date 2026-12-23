@@ -11,25 +11,31 @@ import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
 import java.security.interfaces.RSAPublicKey
 
 /**
- * RSA-OAEP key unwrapping with a private key that never leaves Android Keystore. Bytes from
- * [CryptoVaultRSAOAEP.wrapKey] or from any other RSA-OAEP sender with the same parameters can be unwrapped
- * here, and the other way round. The scheme is the same as in [CryptoVaultRSAOAEP].
+ * RSA-OAEP decryption with a private key that never leaves Android Keystore. Bytes from
+ * [CryptoVaultRSAOAEP.encrypt] or from any other RSA-OAEP sender with the same parameters can be decrypted
+ * here, and the other way round. The scheme, its limits and its formats are the same as in [CryptoVaultRSAOAEP].
  *
  * What this class does (flow):
- * - Works on every supported Android version.
- * - Makes a key that can only decrypt with OAEP. Use [CryptoVaultRSAPSSAndroidKeyStore] with another alias to
- *   sign.
- * - Wraps and unwraps a secret and adds nothing to it. [wrapKey] uses only the public key, so it never asks the
- *   user to authenticate.
- * - Makes the key with [RSAKeyOptions.keySize] first, and with [RSAKeyOptions.fallbackKeySize] when the device
- *   cannot. [getKeyInfo] tells the real size.
+ *
+ * Needed by RSA-OAEP itself:
+ * - The same fixed parameters, the same limit on the message size and the same result size as
+ *   [CryptoVaultRSAOAEP]. Nothing else can be chosen.
+ *
+ * Added for safety, not needed by the math:
+ * - Makes a key that can only decrypt with OAEP: one key, one purpose. Use [CryptoVaultRSAPSSAndroidKeyStore]
+ *   with another alias to sign.
  * - Refuses an alias that is taken in [generateKey].
- * - [wrapKey] works with the key under your alias only. To handle a key for a peer, pass the peer's
- *   public key bytes to [CryptoVaultRSAOAEP.wrapKey]. Any party can call either class.
+ * - Gives the same `INTEGRITY_CHECK_FAILED` for every input it cannot open. Problems with the key itself, such as
+ *   `KEY_NOT_FOUND` or `USER_NOT_AUTHENTICATED`, keep their own code.
+ * - [encrypt] uses only the public key, so it never asks the user to authenticate. It works with the key under
+ *   your alias only. To encrypt for a peer, pass the peer's public key bytes to [CryptoVaultRSAOAEP.encrypt].
+ *   Any party can call either class.
+ * - Makes the key with [RSAKeyOptions.keySize] first. [RSAKeyOptions.fallbackKeySize] is optional: when it is
+ *   set and the device cannot make the first size, the key is made with it. [getKeyInfo] tells the real size.
  *
  * Your app decides (contract):
- * - How the wrapped key and the AES payload are packed, what you bind into the AES `aadBytes`, and how the
- *   recipient is trusted. Read [CryptoVaultRSAOAEP] for the details.
+ * - What the message is, how it is packed, and how the recipient is trusted. Read [CryptoVaultRSAOAEP] for the
+ *   details, including the usual use with an AES key.
  * - Whether a smaller fallback key is acceptable for a flow. Send the real size and the protection level with
  *   the public key.
  * - What happens when the key is gone. Keystore keys do not survive an app reinstall or a device restore, and a
@@ -71,25 +77,25 @@ class CryptoVaultRSAOAEPAndroidKeyStore private constructor() : CryptoVaultAndro
         vaultCall("read the key info") { RsaKeyStore.info(keyStoreAlias, PURPOSE) }
 
     /**
-     * Wraps [keyBytes] for the key under [keyStoreAlias], as in [CryptoVaultRSAOAEP.wrapKey]. It uses only the
-     * public key, so it never asks the user to authenticate.
+     * Encrypts [plainTextBytes] for the key under [keyStoreAlias], as in [CryptoVaultRSAOAEP.encrypt]. It uses
+     * only the public key, so it never asks the user to authenticate.
      */
-    fun wrapKey(
+    fun encrypt(
         keyStoreAlias: String,
-        keyBytes: ByteArray,
+        plainTextBytes: ByteArray,
     ): ByteArray =
-        vaultCall("wrap a key with the Keystore RSA key") {
+        vaultCall("encrypt with the Keystore RSA-OAEP key") {
             val publicKey = RsaKeyStore.keyPair(keyStoreAlias, PURPOSE).public as RSAPublicKey
-            RsaOaepOps.wrap(publicKey, keyBytes)
+            RsaOaepOps.encrypt(publicKey, plainTextBytes)
         }
 
-    /** Unwraps with the key under [keyStoreAlias], as in [CryptoVaultRSAOAEP.unwrapKey]. */
-    fun unwrapKey(
+    /** Decrypts with the key under [keyStoreAlias], as in [CryptoVaultRSAOAEP.decrypt]. */
+    fun decrypt(
         keyStoreAlias: String,
-        wrappedKeyBytes: ByteArray,
+        encryptedBytes: ByteArray,
     ): ByteArray =
-        vaultCall("unwrap a key with the Keystore RSA key") {
+        vaultCall("decrypt with the Keystore RSA-OAEP key") {
             val pair = RsaKeyStore.keyPair(keyStoreAlias, PURPOSE)
-            RsaOaepOps.unwrap(pair.private, RsaKeys.modulusBytes(pair.public as RSAPublicKey), wrappedKeyBytes)
+            RsaOaepOps.decrypt(pair.private, RsaKeys.modulusBytes(pair.public as RSAPublicKey), encryptedBytes)
         }
 }
