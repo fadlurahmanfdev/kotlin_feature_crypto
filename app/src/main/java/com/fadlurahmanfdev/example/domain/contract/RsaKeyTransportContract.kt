@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.example.domain.contract
 
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAES
-import com.fadlurahmanfdev.crypto_vault.api.unknown.rsa.CryptoVaultRSAOAEP
+import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEP
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 
 /**

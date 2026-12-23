@@ -1,7 +1,8 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.rsa
+package com.fadlurahmanfdev.crypto_vault.api.encryption
 
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.assertCode
-import com.fadlurahmanfdev.crypto_vault.api.unknown.rsa.RsaTestKeys.withByteChanged
+import com.fadlurahmanfdev.crypto_vault.api.RsaTestKeys
+import com.fadlurahmanfdev.crypto_vault.api.RsaTestKeys.withByteChanged
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import org.junit.Assert.assertArrayEquals

@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.rsa
+package com.fadlurahmanfdev.crypto_vault.api.encryption
 
 import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaKeys
 import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaOaepOps
@@ -47,7 +47,8 @@ import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
  *   Rotate keys, and put a message ID in the `aadBytes` of the AES payload and reject repeats.
  * - What to do after a failed [decrypt]: do not use any data from it, do not tell the sender why it failed, and
  *   rate-limit repeated failures.
- * - Key use. Use one key for one purpose only. Do not sign with a key that decrypts: use [CryptoVaultRSAPSS].
+ * - Key use. Use one key for one purpose only. Do not sign with a key that decrypts: use
+ *   [com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultRSAPSS].
  * - Wiping your own private key bytes and decrypted bytes with `fill(0)`. The JCA key object that this class
  *   makes for one call cannot be cleared.
  */
