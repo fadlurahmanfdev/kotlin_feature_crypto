@@ -160,6 +160,22 @@ class AndroidKeyStoreVaultTest {
     }
 
     @Test
+    fun the_manager_tells_where_a_key_of_any_type_is_kept() {
+        val aesAlias = alias("level_aes")
+        val ecAlias = alias("level_ec")
+        CryptoVaultAESAndroidKeyStore.create().generateKey(aesAlias)
+        CryptoVaultECDSAAndroidKeyStore.create().generateKey(ecAlias)
+
+        assertNotEquals(KeyProtectionLevel.UNKNOWN, keys.getKeyProtectionLevel(aesAlias))
+        assertEquals(
+            CryptoVaultECDSAAndroidKeyStore.create().getKeyInfo(ecAlias).protectionLevel,
+            keys.getKeyProtectionLevel(ecAlias),
+        )
+        assertEquals(keys.getKeyProtectionLevel(ecAlias) != KeyProtectionLevel.SOFTWARE, keys.isTeeSupported())
+        assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { keys.getKeyProtectionLevel(alias("level_missing")) }
+    }
+
+    @Test
     fun rsa_pss_signs_what_the_software_vault_verifies() {
         val vault = CryptoVaultRSAPSSAndroidKeyStore.create()
         val software = CryptoVaultRSAPSS.create()
