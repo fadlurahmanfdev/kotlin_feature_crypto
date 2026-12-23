@@ -3,7 +3,7 @@ package com.fadlurahmanfdev.example.domain.runner
 import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAES
 import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultECDH
 import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultECDHAndroidKeyStore
@@ -21,7 +21,7 @@ class EcdhExampleRunner(
     private val cryptoVaultECDHAndroidKeyStore: CryptoVaultECDHAndroidKeyStore =
         CryptoVaultECDHAndroidKeyStore.create(),
     private val cryptoVaultAES: CryptoVaultAES = CryptoVaultAES.create(),
-    private val keyManager: CryptoVaultKeyManager = CryptoVaultKeyManager.create(),
+    private val keyManager: CryptoVaultKeyStoreManager = CryptoVaultKeyStoreManager.create(),
 ) {
     private val message = "Transfer 10 to account 42"
 

@@ -2,7 +2,7 @@ package com.fadlurahmanfdev.crypto_vault.api.keyagreement
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.internal.ecdh.X25519KeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.X25519KeyInfo
@@ -30,7 +30,7 @@ import com.fadlurahmanfdev.crypto_vault.model.X25519KeyOptions
  * - What happens when the key is gone. Keystore keys do not survive an app reinstall or a device restore, and a
  *   key can be invalidated.
  */
-class CryptoVaultX25519AndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
+class CryptoVaultX25519AndroidKeyStore private constructor() : CryptoVaultKeyStoreManager() {
     companion object {
         /** Creates a vault. */
         fun create(): CryptoVaultX25519AndroidKeyStore = CryptoVaultX25519AndroidKeyStore()

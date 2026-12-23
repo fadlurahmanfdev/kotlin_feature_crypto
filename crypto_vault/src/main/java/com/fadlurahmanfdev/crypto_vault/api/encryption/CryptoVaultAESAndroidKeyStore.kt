@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault.api.encryption
 
 import android.security.keystore.KeyProperties
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.internal.aes.AesAead
@@ -32,7 +32,7 @@ import javax.crypto.KeyGenerator
  *   key can be invalidated (for example when the screen lock is removed). Never keep data encrypted by this class
  *   as the only copy.
  */
-class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
+class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultKeyStoreManager() {
     companion object {
         private const val KEY_BITS = 256
 

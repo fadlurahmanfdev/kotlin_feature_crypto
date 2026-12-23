@@ -5,7 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultCertificateManager
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAESAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEP
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEPAndroidKeyStore
@@ -45,7 +45,7 @@ import org.junit.runner.RunWith
 class AndroidKeyStoreVaultTest {
     private val data = "Passw0rd!".toByteArray()
     private val aad = "com.example/v1/test".toByteArray()
-    private val keys = CryptoVaultKeyManager.create()
+    private val keys = CryptoVaultKeyStoreManager.create()
     private val aliases = mutableListOf<String>()
 
     /** Removes a key left by an earlier run that stopped early, because AES `generateKey` will not replace it. */

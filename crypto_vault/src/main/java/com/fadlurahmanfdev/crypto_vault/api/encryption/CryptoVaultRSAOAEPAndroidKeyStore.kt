@@ -3,7 +3,7 @@ package com.fadlurahmanfdev.crypto_vault.api.encryption
 import android.os.Build
 import android.security.keystore.KeyProperties
 import androidx.annotation.RequiresApi
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaKeyStore
@@ -49,7 +49,7 @@ import java.security.interfaces.RSAPublicKey
  *   key can be invalidated (for example when the screen lock is removed). Never keep data that this key
  *   protects as the only copy, and plan how to register a new public key.
  */
-class CryptoVaultRSAOAEPAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
+class CryptoVaultRSAOAEPAndroidKeyStore private constructor() : CryptoVaultKeyStoreManager() {
     companion object {
         private const val PURPOSE = KeyProperties.PURPOSE_DECRYPT
 

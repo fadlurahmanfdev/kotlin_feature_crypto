@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault.api.signing
 
 import android.security.keystore.KeyProperties
-import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaPssOps
 import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
@@ -35,7 +35,7 @@ import java.security.interfaces.RSAPublicKey
  *   key can be invalidated (for example when the screen lock is removed). Plan how to register a new public
  *   key.
  */
-class CryptoVaultRSAPSSAndroidKeyStore private constructor() : CryptoVaultAndroidKeyStoreEntry() {
+class CryptoVaultRSAPSSAndroidKeyStore private constructor() : CryptoVaultKeyStoreManager() {
     companion object {
         private const val PURPOSE = KeyProperties.PURPOSE_SIGN
 
