@@ -3,7 +3,6 @@ package com.fadlurahmanfdev.example.domain.runner
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAES
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEP
 import com.fadlurahmanfdev.example.data.ExampleResult
-import com.fadlurahmanfdev.example.data.ResultLine
 import com.fadlurahmanfdev.example.domain.contract.AeadContract
 import com.fadlurahmanfdev.example.domain.contract.ExampleLabels
 import com.fadlurahmanfdev.example.domain.contract.PayloadHeader
@@ -28,43 +27,75 @@ class RsaBestPracticeRunner(
 
     /** One message to a 3072-bit key, then the failures that all look the same. */
     fun run(): ExampleResult = scenario("RSA-OAEP best practice") {
+        val log = DemoLog()
         val key = oaep.generateKey()
         val other = oaep.generateKey()
-        val modulusBytes = MODULUS_BYTES
         try {
+            log.add("contract", "version | key ID | wrapped key (modulus length) | AES payload")
+
             val payload = RsaKeyTransportContract.seal(oaep, aes, key.publicKeyBytes, keyId, label, recordId, plainText)
-
-            fun open(
-                data: ByteArray = payload,
-                privateKey: ByteArray = key.privateKeyBytes,
-                openKeyId: String = keyId,
-                openRecordId: String = recordId,
-            ) = RsaKeyTransportContract.open(
-                aes, { oaep.decrypt(privateKey, it) }, modulusBytes, openKeyId, label, openRecordId, data,
-            )
-
-            fun changed(index: Int) = payload.copyOf().also { it[index] = (it[index] + 1).toByte() }
             val headerBytes = PayloadHeader.write(keyId).size
+            val aesBytes = payload.size - headerBytes - MODULUS_BYTES
+            log.add("payload size", "${payload.size} = $headerBytes header + $MODULUS_BYTES wrapped key + $aesBytes AES")
+            log.add("most that RSA can wrap", "${MODULUS_BYTES - OAEP_OVERHEAD_BYTES} bytes, so only an AES key goes in")
+            log.add("wrap parameters", "OAEP SHA-256, MGF1 SHA-256, empty label")
+
+            val unwrap: (ByteArray) -> ByteArray = { oaep.decrypt(key.privateKeyBytes, it) }
+            val opened =
+                RsaKeyTransportContract.open(aes, unwrap, MODULUS_BYTES, keyId, label, recordId, payload)!!
+            log.add("opened", String(opened))
+
+            // Every message gets its own AES key, so the wrapped key differs.
+            val second = RsaKeyTransportContract.seal(oaep, aes, key.publicKeyBytes, keyId, label, recordId, plainText)
+            val wrappedKey = payload.copyOfRange(headerBytes, headerBytes + MODULUS_BYTES)
+            val secondWrappedKey = second.copyOfRange(headerBytes, headerBytes + MODULUS_BYTES)
+            log.add("two messages, two wrapped keys", !wrappedKey.contentEquals(secondWrappedKey))
+
+            // Each open below changes one thing. All of them must be rejected.
+            val otherUnwrap: (ByteArray) -> ByteArray = { oaep.decrypt(other.privateKeyBytes, it) }
+            val otherPrivateKey =
+                RsaKeyTransportContract.open(aes, otherUnwrap, MODULUS_BYTES, keyId, label, recordId, payload)
+            log.add("other private key", (otherPrivateKey != null).verdict())
+
+            val otherRecordId =
+                RsaKeyTransportContract.open(aes, unwrap, MODULUS_BYTES, keyId, label, "order-18", payload)
+            log.add("other record ID", (otherRecordId != null).verdict())
+
+            val otherKeyId =
+                RsaKeyTransportContract.open(aes, unwrap, MODULUS_BYTES, "rsa-key-2", label, recordId, payload)
+            log.add("other key ID", (otherKeyId != null).verdict())
+
+            val otherVersion = payload.copyOf()
+            otherVersion[0] = 2
+            val unknownVersion =
+                RsaKeyTransportContract.open(aes, unwrap, MODULUS_BYTES, keyId, label, recordId, otherVersion)
+            log.add("unknown version", (unknownVersion != null).verdict())
+
+            val changedKey = payload.copyOf()
+            changedKey[headerBytes + 10] = (changedKey[headerBytes + 10] + 1).toByte()
+            val changedInKey =
+                RsaKeyTransportContract.open(aes, unwrap, MODULUS_BYTES, keyId, label, recordId, changedKey)
+            log.add("changed byte in wrapped key", (changedInKey != null).verdict())
+
+            val changedData = payload.copyOf()
+            changedData[changedData.lastIndex] = (changedData.last() + 1).toByte()
+            val changedInData =
+                RsaKeyTransportContract.open(aes, unwrap, MODULUS_BYTES, keyId, label, recordId, changedData)
+            log.add("changed byte in AES part", (changedInData != null).verdict())
+
+            val cut = payload.copyOf(headerBytes + 100)
+            val tooShort = RsaKeyTransportContract.open(aes, unwrap, MODULUS_BYTES, keyId, label, recordId, cut)
+            log.add("wrapped key too short", (tooShort != null).verdict())
+
             // A well-formed payload that wraps a 16-byte key: the length check after unwrapping must catch it.
             val shortKey = aes.generateKey().copyOf(SHORT_KEY_BYTES)
-            val shortKeyPayload = PayloadHeader.write(keyId) + oaep.encrypt(key.publicKeyBytes, shortKey) + ByteArray(NONCE_AND_TAG_BYTES)
+            val wrappedShortKey = oaep.encrypt(key.publicKeyBytes, shortKey)
+            val shortKeyPayload = PayloadHeader.write(keyId) + wrappedShortKey + ByteArray(NONCE_AND_TAG_BYTES)
+            val notAesKey =
+                RsaKeyTransportContract.open(aes, unwrap, MODULUS_BYTES, keyId, label, recordId, shortKeyPayload)
+            log.add("wrapped key is not 32 bytes", (notAesKey != null).verdict())
 
-            listOf(
-                ResultLine("contract", "version | key ID | wrapped key (modulus length) | AES payload"),
-                ResultLine("payload size", "${payload.size} bytes = $headerBytes header + $modulusBytes wrapped key + ${payload.size - headerBytes - modulusBytes} AES"),
-                ResultLine("most that RSA can wrap", "${modulusBytes - OAEP_OVERHEAD_BYTES} bytes, so only a 32-byte AES key goes in"),
-                ResultLine("wrap parameters", "OAEP SHA-256, MGF1 SHA-256, empty label"),
-                ResultLine("opened", open()?.let { String(it) } ?: "rejected"),
-                ResultLine("two messages, two wrapped keys", (payload.copyOfRange(headerBytes, headerBytes + modulusBytes).contentEquals(RsaKeyTransportContract.seal(oaep, aes, key.publicKeyBytes, keyId, label, recordId, plainText).copyOfRange(headerBytes, headerBytes + modulusBytes)).not()).toString()),
-                ResultLine("other private key", (open(privateKey = other.privateKeyBytes) != null).verdict()),
-                ResultLine("other record ID", (open(openRecordId = "order-18") != null).verdict()),
-                ResultLine("other key ID", (open(openKeyId = "rsa-key-2") != null).verdict()),
-                ResultLine("unknown version", (open(data = changed(0)) != null).verdict()),
-                ResultLine("changed byte in wrapped key", (open(data = changed(headerBytes + 10)) != null).verdict()),
-                ResultLine("changed byte in AES part", (open(data = changed(payload.lastIndex)) != null).verdict()),
-                ResultLine("wrapped key too short", (open(data = payload.copyOf(headerBytes + 100)) != null).verdict()),
-                ResultLine("wrapped key is not 32 bytes", (open(data = shortKeyPayload) != null).verdict()),
-            )
+            log.lines
         } finally {
             key.privateKeyBytes.fill(0)
             other.privateKeyBytes.fill(0)

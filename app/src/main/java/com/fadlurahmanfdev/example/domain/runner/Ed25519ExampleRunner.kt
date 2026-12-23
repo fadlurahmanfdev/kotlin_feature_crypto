@@ -5,7 +5,6 @@ import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultED25519
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultED25519AndroidKeyStore
 import com.fadlurahmanfdev.example.data.ExampleResult
-import com.fadlurahmanfdev.example.data.ResultLine
 
 /**
  * Flow only: the raw Crypto Vault calls, with no contract. What the bytes mean (labels, versions, key IDs,
@@ -17,69 +16,68 @@ class Ed25519ExampleRunner(
         CryptoVaultED25519AndroidKeyStore.create(),
 ) {
     private val message = "Transfer 10 to account 42"
+
     fun runSignAndVerify(): ExampleResult = scenario("ED25519 sign and verify") {
+        val log = DemoLog()
         val data = message.toByteArray()
+
         val key = cryptoVaultED25519.generateKey()
+        log.add("private key, 32-byte seed (base64)", key.privateKeyBytes.base64())
+        log.add("public key, 32 bytes (base64)", key.publicKeyBytes.base64())
+
         val signature = cryptoVaultED25519.sign(key.privateKeyBytes, data)
-        listOf(
-            ResultLine("message", message),
-            ResultLine("private key (32-byte seed)", key.privateKeyBytes.base64()),
-            ResultLine("public key (32 bytes)", key.publicKeyBytes.base64()),
-            ResultLine("signature (64 bytes)", signature.base64()),
-            ResultLine(
-                "signature verified",
-                cryptoVaultED25519.verify(key.publicKeyBytes, data, signature).toString(),
-            ),
-        )
+        log.add("signed \"$message\", 64 bytes (base64)", signature.base64())
+
+        val verified = cryptoVaultED25519.verify(key.publicKeyBytes, data, signature)
+        log.add("signature verified", verified)
+
+        log.lines
     }
 
     fun runTamperChecks(): ExampleResult = scenario("ED25519 changed data") {
+        val log = DemoLog()
         val data = message.toByteArray()
         val key = cryptoVaultED25519.generateKey()
         val signature = cryptoVaultED25519.sign(key.privateKeyBytes, data)
+        log.add("signed", message)
+
+        val sameData = cryptoVaultED25519.verify(key.publicKeyBytes, data, signature)
+        log.add("same data", sameData)
+
         val changedData = "Transfer 99 to account 42".toByteArray()
-        listOf(
-            ResultLine("message", message),
-            ResultLine(
-                "same data",
-                cryptoVaultED25519.verify(key.publicKeyBytes, data, signature).toString(),
-            ),
-            ResultLine(
-                "changed data",
-                cryptoVaultED25519.verify(key.publicKeyBytes, changedData, signature).toString(),
-            ),
-            ResultLine(
-                "changed signature",
-                cryptoVaultED25519.verify(
-                    key.publicKeyBytes,
-                    data,
-                    signature.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() },
-                ).toString(),
-            ),
-        )
+        val changedDataVerified = cryptoVaultED25519.verify(key.publicKeyBytes, changedData, signature)
+        log.add("changed data", changedDataVerified)
+
+        val changedSignature = signature.copyOf()
+        changedSignature[0] = (changedSignature[0].toInt() xor 1).toByte()
+        val changedSignatureVerified = cryptoVaultED25519.verify(key.publicKeyBytes, data, changedSignature)
+        log.add("changed signature", changedSignatureVerified)
+
+        log.lines
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun runKeyStoreSignAndVerify(): ExampleResult = scenario("ED25519 Keystore sign and verify") {
+        val log = DemoLog()
         val alias = "ed25519_example"
         val data = message.toByteArray()
         if (ed25519KeyStore.isKeyExist(alias)) ed25519KeyStore.deleteKey(alias)
+
         val publicKey = ed25519KeyStore.generateKey(alias)
+        log.add("key created in Keystore, alias", alias)
+        log.add("protection level", ed25519KeyStore.getKeyInfo(alias).protectionLevel.name)
+        log.add("public key, 32 bytes (base64)", publicKey.base64())
+
         val signature = ed25519KeyStore.sign(alias, data)
-        listOf(
-            ResultLine("message", message),
-            ResultLine("alias", alias),
-            ResultLine("protection level", ed25519KeyStore.getKeyInfo(alias).protectionLevel.name),
-            ResultLine("public key (32 bytes)", publicKey.base64()),
-            ResultLine("signature (64 bytes)", signature.base64()),
-            ResultLine(
-                "verified by Keystore key",
-                ed25519KeyStore.verify(alias, data, signature).toString(),
-            ),
-            ResultLine(
-                "verified by software vault",
-                cryptoVaultED25519.verify(publicKey, data, signature).toString(),
-            ),
-        )
+        log.add("signed \"$message\", 64 bytes (base64)", signature.base64())
+
+        val byKeyStore = ed25519KeyStore.verify(alias, data, signature)
+        log.add("verified by Keystore key", byKeyStore)
+
+        val bySoftware = cryptoVaultED25519.verify(publicKey, data, signature)
+        log.add("verified by software vault", bySoftware)
+
+        // The key stays in Keystore. Call deleteKey(alias) when you no longer need it.
+        log.lines
     }
 }
