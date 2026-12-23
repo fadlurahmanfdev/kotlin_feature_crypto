@@ -2,6 +2,7 @@ package com.fadlurahmanfdev.example.domain.runner
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAES
@@ -43,15 +44,25 @@ class EcdhExampleRunner(
         scenario("ECDH Keystore key agreement and AES-GCM") {
             val alias = "ecdh_example"
             if (cryptoVaultECDHAndroidKeyStore.isKeyExist(alias)) cryptoVaultECDHAndroidKeyStore.deleteKey(alias)
-            val protection = KeyProtection(strongBoxBacked = keyManager.isStrongBoxSupported(context))
-            val devicePublicKey = cryptoVaultECDHAndroidKeyStore.generateKey(alias, ECKeyOptions(protection = protection))
-            // The peer uses a new key pair for this exchange only.
-            val peer = cryptoVaultECDH.generateKey()
-            val level = cryptoVaultECDHAndroidKeyStore.getKeyInfo(alias).protectionLevel.name
-            listOf(ResultLine("protection level", level)) + encryptAndDecrypt(
-                peerKey = cryptoVaultECDH.deriveAESKey(peer, devicePublicKey, info),
-                deviceKey = cryptoVaultECDHAndroidKeyStore.deriveAESKey(alias, peer.publicKeyBytes, info),
-            )
+            val strongBox = keyManager.isStrongBoxSupported(context)
+            val options = ECKeyOptions(protection = KeyProtection(strongBoxBacked = strongBox))
+            val devicePublicKey = cryptoVaultECDHAndroidKeyStore.generateKey(alias, options)
+            try {
+                val keyInfo = cryptoVaultECDHAndroidKeyStore.getKeyInfo(alias)
+                Log.d(TAG, "StrongBox supported: $strongBox, key info: $keyInfo")
+                // The peer uses a new key pair for this exchange only.
+                val peer = cryptoVaultECDH.generateKey()
+                listOf(
+                    ResultLine("StrongBox supported", strongBox.toString()),
+                    ResultLine("protection level", keyInfo.protectionLevel.name),
+                ) + encryptAndDecrypt(
+                    peerKey = cryptoVaultECDH.deriveAESKey(peer, devicePublicKey, info),
+                    deviceKey = cryptoVaultECDHAndroidKeyStore.deriveAESKey(alias, peer.publicKeyBytes, info),
+                )
+            } finally {
+                // Best practice for a one-time key: delete it when you are done. Keep it if you reuse it.
+                cryptoVaultECDHAndroidKeyStore.deleteKey(alias)
+            }
         }
 
     /** The peer encrypts with its key, and the device decrypts with the key it derived on its own. */
@@ -70,5 +81,9 @@ class EcdhExampleRunner(
             ResultLine("peer encrypted payload", encrypted.base64()),
             ResultLine("device decrypted text", String(decrypted)),
         )
+    }
+
+    private companion object {
+        const val TAG = "EcdhExampleRunner"
     }
 }

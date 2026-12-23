@@ -172,6 +172,8 @@ class AndroidKeyStoreVaultTest {
             keys.getKeyProtectionLevel(ecAlias),
         )
         assertEquals(keys.getKeyProtectionLevel(ecAlias) != KeyProtectionLevel.SOFTWARE, keys.isTeeSupported())
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assertEquals(keys.isStrongBoxSupported(context) || keys.isTeeSupported(), keys.isHardwareKeySupported(context))
         assertCode(CryptoVaultErrorCode.KEY_NOT_FOUND) { keys.getKeyProtectionLevel(alias("level_missing")) }
     }
 
