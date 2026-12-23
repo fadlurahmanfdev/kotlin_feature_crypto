@@ -2,13 +2,16 @@ package com.fadlurahmanfdev.crypto_vault.internal.aes
 
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
+import com.fadlurahmanfdev.crypto_vault.internal.shared.mapFailure
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -93,6 +96,16 @@ class AesAeadTest {
             CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED,
             failureOf { AesAead.open(key, AesAead.seal(key, data, aad)) }.code,
         )
+    }
+
+    @Test
+    fun a_key_state_failure_is_not_reported_as_bad_data() {
+        // What Keystore throws from doFinal when the unlock time has run out.
+        val wrapped = IllegalBlockSizeException().apply { initCause(Exception("Key user not authenticated")) }
+
+        assertFalse(AesAead.isBadData(wrapped))
+        assertTrue(AesAead.isBadData(IllegalBlockSizeException()))
+        assertEquals(CryptoVaultErrorCode.USER_NOT_AUTHENTICATED, mapFailure("decrypt with AES", wrapped).code)
     }
 
     @Test

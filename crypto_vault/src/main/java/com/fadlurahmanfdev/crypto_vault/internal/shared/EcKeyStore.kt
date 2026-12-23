@@ -19,23 +19,17 @@ internal object EcKeyStore {
         purpose: Int,
         options: ECKeyOptions,
     ): ByteArray {
-        if (AndroidKeyStore.contains(alias)) {
-            throw CryptoVaultException(
-                CryptoVaultErrorCode.KEY_ALREADY_EXISTS,
-                "A Keystore entry already exists for alias \"$alias\". Delete it first to replace it.",
-            )
+        return AndroidKeyStore.createNew(alias) {
+            AndroidKeyStore.requireChallenge(options.attestationChallenge)
+            val spec =
+                AndroidKeyStore.spec(alias, purpose, options.protection) {
+                    setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                    if (purpose == KeyProperties.PURPOSE_SIGN) setDigests(KeyProperties.DIGEST_SHA256)
+                    options.attestationChallenge?.let { setAttestationChallenge(it) }
+                }
+            val generated = AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec)
+            publicKey(alias, generated.public.encoded).encoded
         }
-        if (options.attestationChallenge?.isEmpty() == true) {
-            throw CryptoVaultException(CryptoVaultErrorCode.INVALID_ARGUMENT, "attestationChallenge must not be empty")
-        }
-        val spec =
-            AndroidKeyStore.spec(alias, purpose, options.protection) {
-                setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                if (purpose == KeyProperties.PURPOSE_SIGN) setDigests(KeyProperties.DIGEST_SHA256)
-                options.attestationChallenge?.let { setAttestationChallenge(it) }
-            }
-        val generated = AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec)
-        return publicKey(alias, generated.public.encoded).encoded
     }
 
     /** The public key under [alias], checked to be a P-256 key. */

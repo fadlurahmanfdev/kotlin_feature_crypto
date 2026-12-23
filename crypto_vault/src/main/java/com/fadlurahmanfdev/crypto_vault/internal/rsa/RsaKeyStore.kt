@@ -26,22 +26,18 @@ internal object RsaKeyStore {
         purpose: Int,
         options: RSAKeyOptions,
     ): ByteArray {
-        if (AndroidKeyStore.contains(alias)) {
-            throw CryptoVaultException(
-                CryptoVaultErrorCode.KEY_ALREADY_EXISTS,
-                "A Keystore entry already exists for alias \"$alias\". Delete it first to replace it.",
-            )
+        return AndroidKeyStore.createNew(alias) {
+            requireOptions(options)
+            val generated =
+                try {
+                    generateKeyPair(alias, purpose, options, options.keySize)
+                } catch (e: ProviderException) {
+                    generateFallback(alias, purpose, options, e)
+                } catch (e: InvalidAlgorithmParameterException) {
+                    generateFallback(alias, purpose, options, e)
+                }
+            RsaKeys.decodePublicKey(generated.public.encoded).encoded
         }
-        requireOptions(options)
-        val generated =
-            try {
-                generateKeyPair(alias, purpose, options, options.keySize)
-            } catch (e: ProviderException) {
-                generateFallback(alias, purpose, options, e)
-            } catch (e: InvalidAlgorithmParameterException) {
-                generateFallback(alias, purpose, options, e)
-            }
-        return RsaKeys.decodePublicKey(generated.public.encoded).encoded
     }
 
     /** The public key under [alias], checked to be an RSA key. */

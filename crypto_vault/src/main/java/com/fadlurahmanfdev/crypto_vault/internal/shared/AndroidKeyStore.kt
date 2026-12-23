@@ -29,15 +29,27 @@ internal object AndroidKeyStore {
         return load().containsAlias(alias)
     }
 
-    /** A key is never replaced: [alias] must be free. */
-    fun requireNewAlias(alias: String) {
-        if (contains(alias)) {
-            throw CryptoVaultException(
-                CryptoVaultErrorCode.KEY_ALREADY_EXISTS,
-                "A Keystore entry already exists for alias \"$alias\". Delete it first to replace it.",
-            )
+    private val creationLock = Any()
+
+    /**
+     * Runs [create] only when [alias] is free, so a key is never replaced. Keystore itself overwrites silently,
+     * so the check and [create] share one lock.
+     *
+     * shortcut: the lock covers one process. Apps that make the same alias in two processes need a file lock.
+     */
+    fun <T> createNew(
+        alias: String,
+        create: () -> T,
+    ): T =
+        synchronized(creationLock) {
+            if (contains(alias)) {
+                throw CryptoVaultException(
+                    CryptoVaultErrorCode.KEY_ALREADY_EXISTS,
+                    "A Keystore entry already exists for alias \"$alias\". Delete it first to replace it.",
+                )
+            }
+            create()
         }
-    }
 
     fun requireChallenge(attestationChallenge: ByteArray?) {
         if (attestationChallenge?.isEmpty() == true) {

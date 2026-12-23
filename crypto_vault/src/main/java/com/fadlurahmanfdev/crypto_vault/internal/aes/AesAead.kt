@@ -2,6 +2,7 @@ package com.fadlurahmanfdev.crypto_vault.internal.aes
 
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
+import com.fadlurahmanfdev.crypto_vault.internal.shared.isKeyStateFailure
 import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 import javax.crypto.BadPaddingException
@@ -68,7 +69,8 @@ internal object AesAead {
         try {
             return AesCipher.decrypt(key, encryptedBytes, ivBytes, aadBytes)
         } catch (e: GeneralSecurityException) {
-            throw if (isAuthenticationFailure(e)) openFailed() else e
+            // Keystore can wrap "authenticate first" or "key invalidated" in the same exception as bad data.
+            throw if (isBadData(e)) openFailed() else e
         }
     }
 
@@ -76,10 +78,11 @@ internal object AesAead {
         payloadBytes.size in OVERHEAD_BYTES..(OVERHEAD_BYTES + MAX_PLAIN_TEXT_BYTES)
 
     /** Keystore often wraps the real reason inside a generic JCA exception. */
-    private fun isAuthenticationFailure(error: Throwable): Boolean =
-        generateSequence(error) { it.cause }
-            .take(MAX_CAUSE_DEPTH)
-            .any { it is BadPaddingException || it is IllegalBlockSizeException }
+    fun isBadData(error: Throwable): Boolean =
+        !isKeyStateFailure(error) &&
+            generateSequence(error) { it.cause }
+                .take(MAX_CAUSE_DEPTH)
+                .any { it is BadPaddingException || it is IllegalBlockSizeException }
 
     private fun openFailed() = CryptoVaultException(CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED, OPEN_FAILED)
 }
