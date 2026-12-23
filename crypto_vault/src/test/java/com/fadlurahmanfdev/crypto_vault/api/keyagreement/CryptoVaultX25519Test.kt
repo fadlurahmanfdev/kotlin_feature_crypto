@@ -1,9 +1,8 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh
+package com.fadlurahmanfdev.crypto_vault.api.keyagreement
 
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.assertCode
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.hex
 import com.fadlurahmanfdev.crypto_vault.EcTestVectors.toHex
-import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultECDH
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.internal.ecdh.Hkdf
 import org.junit.Assert.assertArrayEquals

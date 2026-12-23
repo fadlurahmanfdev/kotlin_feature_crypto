@@ -1,6 +1,5 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh
+package com.fadlurahmanfdev.crypto_vault.api.keyagreement
 
-import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultECDH
 import com.fadlurahmanfdev.crypto_vault.internal.ecdh.X25519Ops
 import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair

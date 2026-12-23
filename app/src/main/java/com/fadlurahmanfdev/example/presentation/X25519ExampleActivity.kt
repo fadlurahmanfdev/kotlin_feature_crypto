@@ -19,14 +19,8 @@ class X25519ExampleActivity : AlgorithmExampleActivity() {
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_x25519,
             title = "Flow: X25519 key agreement",
-            desc = "Raw call: Alice and Bob derive the same AES key via X25519 and HKDF with an info you pass.",
+            desc = "Raw call: both sides derive the same AES key with X25519 and HKDF, then use AES-GCM.",
             enum = "X25519_AGREEMENT",
-        ),
-        FeatureModel(
-            featureIcon = R.drawable.ic_algorithm_x25519,
-            title = "Flow: public key from the private key",
-            desc = "Keep only the private key, and get the public key back with derivePublicKey.",
-            enum = "X25519_DERIVE_PUBLIC_KEY",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_x25519,
@@ -51,7 +45,6 @@ class X25519ExampleActivity : AlgorithmExampleActivity() {
     override fun onClicked(item: FeatureModel) {
         val result = when (item.enum) {
             "X25519_AGREEMENT" -> runner.runKeyAgreement()
-            "X25519_DERIVE_PUBLIC_KEY" -> runner.runDerivePublicKey()
             "X25519_BEST_PRACTICE" -> bestPractice.run()
             "X25519_KEYSTORE_AGREEMENT" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 runner.runKeyStoreKeyAgreement()

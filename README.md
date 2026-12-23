@@ -77,8 +77,8 @@ Create each vault with `ClassName.create()`.
 | `api.signing.CryptoVaultECDSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.keyagreement.CryptoVaultECDH` | yours | `generateKey`, `deriveAESKey` |
 | `api.keyagreement.CryptoVaultECDHAndroidKeyStore` | Keystore (API 31) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
-| `api.unknown.ecdh.CryptoVaultX25519` | yours | `generateKey`, `derivePublicKey`, `deriveAESKey` |
-| `api.unknown.ecdh.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
+| `api.keyagreement.CryptoVaultX25519` | yours | `generateKey`, `derivePublicKey`, `deriveAESKey` |
+| `api.keyagreement.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
 | `api.signing.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify` |
 | `api.signing.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
 | `api.hybrid.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt` |
@@ -632,15 +632,14 @@ This release changes AES, RSA, EC, Ed25519 and X25519, and it is not source comp
 
 ### Packages
 
-Public classes moved into new packages, so change your imports. `unknown` means the example for that algorithm is not tested yet. Its package will change when it is.
+Public classes moved into new packages, so change your imports.
 
 | Classes | New package |
 |---|---|
 | `CryptoVaultAES*`, `CryptoVaultRSAOAEP*` | `com.fadlurahmanfdev.crypto_vault.api.encryption` |
 | `CryptoVaultED25519*`, `CryptoVaultRSAPSS*` | `com.fadlurahmanfdev.crypto_vault.api.signing` |
 | `CryptoVaultHPKE` | `com.fadlurahmanfdev.crypto_vault.api.hybrid` |
-| `CryptoVaultECDH*` | `com.fadlurahmanfdev.crypto_vault.api.keyagreement` |
-| `CryptoVaultX25519*` | `com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh` |
+| `CryptoVaultECDH*`, `CryptoVaultX25519*` | `com.fadlurahmanfdev.crypto_vault.api.keyagreement` |
 | `CryptoVaultECDSA*` | `com.fadlurahmanfdev.crypto_vault.api.signing` |
 
 `CryptoVaultKeyManager` and `CryptoVaultCertificateManager` stay in `com.fadlurahmanfdev.crypto_vault.api`.
@@ -763,7 +762,7 @@ What changed:
 
 - `deriveAESKey` takes `privateKeyBytes`, `peerPublicKeyBytes`, `infoBytes`, then `saltBytes`. The salt moved to the end and is optional. `infoBytes` may be empty. The Keystore class takes the alias first, in the same order.
 - `CryptoVaultX25519AndroidKeyStore.generateKey` takes `X25519KeyOptions` instead of `KeyProtection`, and throws `KEY_ALREADY_EXISTS` when the alias is taken. It no longer replaces a key. Call `deleteKey` first.
-- The package changed from `api.x25519` to `api.unknown.ecdh`. Change your imports. The class names are the same.
+- The package changed from `api.x25519` to `api.keyagreement`. Change your imports. The class names are the same.
 - New: `derivePublicKey` and `getKeyInfo`.
 - A peer key that is not 32 bytes, or that is of small order, gives `INVALID_KEY`.
 
