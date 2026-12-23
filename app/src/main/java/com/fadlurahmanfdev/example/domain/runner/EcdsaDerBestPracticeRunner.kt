@@ -4,7 +4,10 @@ import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
 import com.fadlurahmanfdev.example.domain.contract.EcdsaDerContract
+import com.fadlurahmanfdev.example.domain.contract.ExampleLabels
+import com.fadlurahmanfdev.example.domain.contract.SignedMessageContract
 import java.security.KeyFactory
+import java.security.SecureRandom
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 
@@ -17,7 +20,15 @@ import java.security.spec.X509EncodedKeySpec
 class EcdsaDerBestPracticeRunner(
     private val ecdsa: CryptoVaultECDSA = CryptoVaultECDSA.create(),
 ) {
-    private val message = "Transfer 10 to account 42".toByteArray()
+    /** What is signed, as in [SignedMessageContract]. A real server issues the message ID and checks it once. */
+    private val message = SignedMessageContract.message(
+        ExampleLabels.TRANSFER,
+        "key-1",
+        "account-42",
+        ByteArray(16).also { SecureRandom().nextBytes(it) },
+        System.currentTimeMillis(),
+        "Transfer 10 to account 42".toByteArray(),
+    )
 
     fun run(): ExampleResult = scenario("ECDSA DER best practice") {
         val key = ecdsa.generateKey()

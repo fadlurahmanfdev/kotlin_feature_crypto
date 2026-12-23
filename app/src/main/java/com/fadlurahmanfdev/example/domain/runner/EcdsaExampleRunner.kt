@@ -1,7 +1,13 @@
 package com.fadlurahmanfdev.example.domain.runner
 
+import android.content.Context
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSAAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
+import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
+import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.ResultLine
 
@@ -13,6 +19,7 @@ class EcdsaExampleRunner(
     private val cryptoVaultECDSA: CryptoVaultECDSA = CryptoVaultECDSA.create(),
     private val cryptoVaultECDSAAndroidKeyStore: CryptoVaultECDSAAndroidKeyStore =
         CryptoVaultECDSAAndroidKeyStore.create(),
+    private val keyManager: CryptoVaultKeyManager = CryptoVaultKeyManager.create(),
 ) {
     private val message = "Transfer 10 to account 42"
     fun runSignAndVerify(): ExampleResult = scenario("ECDSA sign and verify") {
@@ -57,12 +64,12 @@ class EcdsaExampleRunner(
         )
     }
 
-    fun runKeyStoreSignAndVerify(): ExampleResult =
+    fun runKeyStoreSignAndVerify(appContext: Context): ExampleResult =
         scenario("ECDSA Keystore sign and verify") {
             val alias = "ecdsa_example"
             val data = message.toByteArray()
             if (cryptoVaultECDSAAndroidKeyStore.isKeyExist(alias)) cryptoVaultECDSAAndroidKeyStore.deleteKey(alias)
-            val publicKey = cryptoVaultECDSAAndroidKeyStore.generateKey(alias)
+            val publicKey = generateKeyStoreKey(appContext, alias)
             val signature = cryptoVaultECDSAAndroidKeyStore.sign(alias, data)
             listOf(
                 ResultLine("message", message),
@@ -80,4 +87,20 @@ class EcdsaExampleRunner(
                 ),
             )
         }
+
+    /** Asks for StrongBox when the device has it, and falls back to the default Keystore protection. */
+    private fun generateKeyStoreKey(
+        appContext: Context,
+        alias: String,
+    ): ByteArray {
+        if (keyManager.isStrongBoxSupported(appContext)) {
+            try {
+                val options = ECKeyOptions(protection = KeyProtection(strongBoxBacked = true))
+                return cryptoVaultECDSAAndroidKeyStore.generateKey(alias, options)
+            } catch (e: CryptoVaultException) {
+                if (e.code != CryptoVaultErrorCode.STRONG_BOX_NOT_SUPPORTED) throw e
+            }
+        }
+        return cryptoVaultECDSAAndroidKeyStore.generateKey(alias)
+    }
 }
