@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.rsa
+package com.fadlurahmanfdev.crypto_vault.api.signing
 
 import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
@@ -16,7 +16,8 @@ import java.security.interfaces.RSAPublicKey
  *
  * What this class does (flow):
  * - Works on every supported Android version.
- * - Makes a key that can only sign with PSS. Use [CryptoVaultRSAOAEPAndroidKeyStore] with another alias to
+ * - Makes a key that can only sign with PSS. Use
+ *   [com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEPAndroidKeyStore] with another alias to
  *   decrypt.
  * - Signs exactly the bytes you pass.
  * - Makes the key with [RSAKeyOptions.keySize] first, and with [RSAKeyOptions.fallbackKeySize] when the device

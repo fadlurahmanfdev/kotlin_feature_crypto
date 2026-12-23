@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.rsa
+package com.fadlurahmanfdev.crypto_vault.api.signing
 
 import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaKeys
 import com.fadlurahmanfdev.crypto_vault.internal.rsa.RsaPssOps
@@ -35,8 +35,8 @@ import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
  *   the signer holds the private key. Never take the key from the message you are verifying.
  * - Replay. A signature does not stop it. Put a challenge or a message ID in the signed bytes, and check it.
  * - Never using signature bytes as an ID.
- * - Key use. Use one key for one purpose only. Do not sign with a key that decrypts: use [CryptoVaultRSAOAEP]
- *   with another key.
+ * - Key use. Use one key for one purpose only. Do not sign with a key that decrypts: use
+ *   [com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEP] with another key.
  * - Wiping your own private key bytes with `fill(0)`. The JCA key object that this class makes for one call
  *   cannot be cleared.
  */

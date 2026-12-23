@@ -1,4 +1,4 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.rsa
+package com.fadlurahmanfdev.crypto_vault.api.encryption
 
 import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultAndroidKeyStoreEntry
@@ -22,8 +22,8 @@ import java.security.interfaces.RSAPublicKey
  *   [CryptoVaultRSAOAEP]. Nothing else can be chosen.
  *
  * Added for safety, not needed by the math:
- * - Makes a key that can only decrypt with OAEP: one key, one purpose. Use [CryptoVaultRSAPSSAndroidKeyStore]
- *   with another alias to sign.
+ * - Makes a key that can only decrypt with OAEP: one key, one purpose. Use
+ *   [com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultRSAPSSAndroidKeyStore] with another alias to sign.
  * - Refuses an alias that is taken in [generateKey].
  * - Gives the same `INTEGRITY_CHECK_FAILED` for every input it cannot open. Problems with the key itself, such as
  *   `KEY_NOT_FOUND` or `USER_NOT_AUTHENTICATED`, keep their own code.

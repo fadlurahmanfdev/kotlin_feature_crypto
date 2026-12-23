@@ -1,5 +1,6 @@
-package com.fadlurahmanfdev.crypto_vault.api.unknown.rsa
+package com.fadlurahmanfdev.crypto_vault.api
 
+import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEP
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import java.math.BigInteger
 import java.security.KeyFactory

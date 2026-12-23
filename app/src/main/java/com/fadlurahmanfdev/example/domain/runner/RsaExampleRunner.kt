@@ -2,10 +2,10 @@ package com.fadlurahmanfdev.example.domain.runner
 
 import android.content.Context
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
-import com.fadlurahmanfdev.crypto_vault.api.unknown.rsa.CryptoVaultRSAOAEP
-import com.fadlurahmanfdev.crypto_vault.api.unknown.rsa.CryptoVaultRSAOAEPAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.api.unknown.rsa.CryptoVaultRSAPSS
-import com.fadlurahmanfdev.crypto_vault.api.unknown.rsa.CryptoVaultRSAPSSAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEP
+import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultRSAOAEPAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultRSAPSS
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultRSAPSSAndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.crypto_vault.model.RSAKeyOptions
 import com.fadlurahmanfdev.example.data.ExampleResult
