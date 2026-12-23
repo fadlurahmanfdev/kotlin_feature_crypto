@@ -2,7 +2,6 @@ package com.fadlurahmanfdev.example.domain.runner
 
 import com.fadlurahmanfdev.crypto_vault.api.encryption.CryptoVaultAES
 import com.fadlurahmanfdev.example.data.ExampleResult
-import com.fadlurahmanfdev.example.data.ResultLine
 import com.fadlurahmanfdev.example.domain.contract.AeadContract
 import com.fadlurahmanfdev.example.domain.contract.ExampleLabels
 import com.fadlurahmanfdev.example.domain.contract.MessageCounter
@@ -22,12 +21,21 @@ class AesBestPracticeRunner(
 
     /** One message: layout, what is bound, and the failures that all look the same. */
     fun runMessage(): ExampleResult = scenario("AES best practice") {
+        val log = DemoLog()
         val key = aes.generateKey()
         val counter = MessageCounter()
         try {
             counter.next()
             val payload = AeadContract.seal(aes, key, keyId, label, "note-1", plainText)
             val headerBytes = 2 + keyId.length
+            log.add("payload", "version 1 | key ID length 1 | key ID $keyId | nonce 12 | cipher text | tag 16")
+            log.add("payload size", "${payload.size} bytes = $headerBytes header + ${payload.size - headerBytes} from the library")
+            log.add("aad", "label | key ID | suite | record ID | extra, every field with a length in front")
+
+            val opened = AeadContract.open(aes, key, keyId, label, "note-1", payload)!!
+            log.add("opened", String(opened))
+
+            // Each line below changes one thing. All of them must be rejected.
             fun open(
                 openKey: ByteArray = key,
                 openKeyId: String = keyId,
@@ -35,20 +43,16 @@ class AesBestPracticeRunner(
                 recordId: String = "note-1",
                 data: ByteArray = payload,
             ) = (AeadContract.open(aes, openKey, openKeyId, openLabel, recordId, data) != null).verdict()
-            listOf(
-                ResultLine("payload", "version 1 | key ID length 1 | key ID $keyId | nonce 12 | cipher text | tag 16"),
-                ResultLine("payload size", "${payload.size} bytes = $headerBytes header + ${payload.size - headerBytes} from the library"),
-                ResultLine("aad", "label | key ID | suite | record ID | extra, every field with a length in front"),
-                ResultLine("opened", String(AeadContract.open(aes, key, keyId, label, "note-1", payload)!!)),
-                ResultLine("wrong record ID", open(recordId = "note-2")),
-                ResultLine("other flow label", open(openLabel = ExampleLabels.SESSION)),
-                ResultLine("other key ID", open(openKeyId = "key-2")),
-                ResultLine("wrong key", open(openKey = aes.generateKey())),
-                ResultLine("unknown version", open(data = payload.copyOf().also { it[0] = 2 })),
-                ResultLine("short payload", open(data = payload.copyOf(5))),
-                ResultLine("changed byte", open(data = payload.copyOf().also { it[it.lastIndex] = (it.last() + 1).toByte() })),
-                ResultLine("messages with this key", "${counter.used} of ${MessageCounter.DEFAULT_LIMIT}, then rotate"),
-            )
+            log.add("wrong record ID", open(recordId = "note-2"))
+            log.add("other flow label", open(openLabel = ExampleLabels.SESSION))
+            log.add("other key ID", open(openKeyId = "key-2"))
+            log.add("wrong key", open(openKey = aes.generateKey()))
+            log.add("unknown version", open(data = payload.copyOf().also { it[0] = 2 }))
+            log.add("short payload", open(data = payload.copyOf(5)))
+            log.add("changed byte", open(data = payload.copyOf().also { it[it.lastIndex] = (it.last() + 1).toByte() }))
+
+            log.add("messages with this key", "${counter.used} of ${MessageCounter.DEFAULT_LIMIT}, then rotate")
+            log.lines
         } finally {
             key.fill(0)
         }
@@ -72,14 +76,14 @@ class AesBestPracticeRunner(
                 return if (opened.fold(ByteArray(0)) { all, chunk -> all + chunk }.contentEquals(data)) "accepted" else "rejected"
             }
 
-            listOf(
-                ResultLine("data", "$DATA_BYTES bytes in ${chunks.size} chunks of up to $CHUNK_BYTES bytes"),
-                ResultLine("aad extra", "chunk index | final flag"),
-                ResultLine("all chunks", reassemble(sealed)),
-                ResultLine("last chunk dropped", reassemble(sealed.dropLast(1))),
-                ResultLine("chunks reordered", reassemble(listOf(sealed[1], sealed[0]) + sealed.drop(2))),
-                ResultLine("chunk repeated", reassemble(listOf(sealed[0], sealed[0]) + sealed.drop(2))),
-            )
+            val log = DemoLog()
+            log.add("data", "$DATA_BYTES bytes in ${chunks.size} chunks of up to $CHUNK_BYTES bytes")
+            log.add("aad extra", "chunk index | final flag")
+            log.add("all chunks", reassemble(sealed))
+            log.add("last chunk dropped", reassemble(sealed.dropLast(1)))
+            log.add("chunks reordered", reassemble(listOf(sealed[1], sealed[0]) + sealed.drop(2)))
+            log.add("chunk repeated", reassemble(listOf(sealed[0], sealed[0]) + sealed.drop(2)))
+            log.lines
         } finally {
             key.fill(0)
         }
