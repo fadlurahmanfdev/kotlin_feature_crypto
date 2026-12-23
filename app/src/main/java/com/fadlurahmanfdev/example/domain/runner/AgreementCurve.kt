@@ -1,6 +1,6 @@
 package com.fadlurahmanfdev.example.domain.runner
 
-import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultP256
+import com.fadlurahmanfdev.crypto_vault.api.keyagreement.CryptoVaultECDH
 import com.fadlurahmanfdev.crypto_vault.api.unknown.ecdh.CryptoVaultX25519
 import com.fadlurahmanfdev.crypto_vault.model.CryptoVaultKeyPair
 import com.fadlurahmanfdev.example.domain.contract.P256Point
@@ -19,7 +19,7 @@ class AgreementCurve(
     val canonicalPublicKey: (ByteArray) -> ByteArray,
 ) {
     companion object {
-        fun p256(vault: CryptoVaultP256 = CryptoVaultP256.create()) = AgreementCurve(
+        fun p256(vault: CryptoVaultECDH = CryptoVaultECDH.create()) = AgreementCurve(
             name = "P-256",
             publicKeyInInfo = "65-byte uncompressed points, sender first",
             generateKey = vault::generateKey,

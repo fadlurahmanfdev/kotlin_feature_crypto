@@ -4,8 +4,6 @@ import android.content.Context
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyManager
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
 import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSAAndroidKeyStore
-import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
-import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
 import com.fadlurahmanfdev.example.data.ExampleResult
@@ -69,7 +67,8 @@ class EcdsaExampleRunner(
             val alias = "ecdsa_example"
             val data = message.toByteArray()
             if (cryptoVaultECDSAAndroidKeyStore.isKeyExist(alias)) cryptoVaultECDSAAndroidKeyStore.deleteKey(alias)
-            val publicKey = generateKeyStoreKey(appContext, alias)
+            val protection = KeyProtection(strongBoxBacked = keyManager.isStrongBoxSupported(appContext))
+            val publicKey = cryptoVaultECDSAAndroidKeyStore.generateKey(alias, ECKeyOptions(protection = protection))
             val signature = cryptoVaultECDSAAndroidKeyStore.sign(alias, data)
             listOf(
                 ResultLine("message", message),
@@ -87,20 +86,4 @@ class EcdsaExampleRunner(
                 ),
             )
         }
-
-    /** Asks for StrongBox when the device has it, and falls back to the default Keystore protection. */
-    private fun generateKeyStoreKey(
-        appContext: Context,
-        alias: String,
-    ): ByteArray {
-        if (keyManager.isStrongBoxSupported(appContext)) {
-            try {
-                val options = ECKeyOptions(protection = KeyProtection(strongBoxBacked = true))
-                return cryptoVaultECDSAAndroidKeyStore.generateKey(alias, options)
-            } catch (e: CryptoVaultException) {
-                if (e.code != CryptoVaultErrorCode.STRONG_BOX_NOT_SUPPORTED) throw e
-            }
-        }
-        return cryptoVaultECDSAAndroidKeyStore.generateKey(alias)
-    }
 }
