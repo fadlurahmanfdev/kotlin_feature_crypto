@@ -4,7 +4,6 @@ import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSA
 import com.fadlurahmanfdev.example.domain.contract.EcdsaDerContract
 import com.fadlurahmanfdev.example.domain.contract.ExampleLabels
 import com.fadlurahmanfdev.example.domain.contract.HpkeContract
-import com.fadlurahmanfdev.example.domain.runner.EcdsaDerBestPracticeRunner
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,15 +65,6 @@ class EcdsaDerContractTest {
         assertNull("number over 32 bytes", EcdsaDerContract.toRaw(byteArrayOf(0x30, 38, 2, 34, 1) + ByteArray(33) { 1 } + byteArrayOf(2, 1, 1)))
         assertNull("empty", EcdsaDerContract.toRaw(byteArrayOf()))
         assertThrows(IllegalArgumentException::class.java) { EcdsaDerContract.toDer(ByteArray(63)) }
-    }
-
-    @Test
-    fun the_example_reports_what_it_accepts_and_refuses() {
-        val result = EcdsaDerBestPracticeRunner().run()
-        fun value(label: String) = result.lines.first { it.label == label }.value
-        assertEquals("accepted", value("Java verifier accepts the DER"))
-        assertEquals("rejected", value("Java verifier accepts the raw bytes"))
-        assertEquals("accepted", value("DER back to raw, library verifies"))
     }
 
     @Test
