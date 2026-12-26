@@ -14,11 +14,11 @@ import com.fadlurahmanfdev.crypto_vault.model.UserAuthenticationType
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.FeatureModel
-import com.fadlurahmanfdev.example.data.ResultLine
+import com.fadlurahmanfdev.example.domain.runner.DemoLog
 import com.fadlurahmanfdev.example.domain.runner.Ed25519ExampleRunner
 import com.fadlurahmanfdev.example.domain.runner.SignatureScheme
 import com.fadlurahmanfdev.example.domain.runner.SigningBestPracticeRunner
-import com.fadlurahmanfdev.example.domain.runner.scenario
+import com.fadlurahmanfdev.example.domain.runner.base64
 import com.fadlurahmanfdev.example.domain.runner.unsupported
 
 class ED25519ExampleActivity : AlgorithmExampleActivity() {
@@ -55,11 +55,20 @@ class ED25519ExampleActivity : AlgorithmExampleActivity() {
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_ed25519,
-            title = "Best practice: biometric per use (API 33+)",
-            desc = "A strong biometric for every use: init, BiometricPrompt.CryptoObject, finish.",
-            enum = "ED25519_BIOMETRIC",
+            title = "Best practice: biometric sign (API 33+)",
+            desc = "A strong biometric for every use: initSign, BiometricPrompt, finish.",
+            enum = "ED25519_BIOMETRIC_SIGN",
+        ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_algorithm_ed25519,
+            title = "Best practice: biometric verify (API 33+)",
+            desc = "Verifies what biometric sign made. It uses the public key, so no prompt.",
+            enum = "ED25519_BIOMETRIC_VERIFY",
         ),
     )
+
+    /** Kept in memory only, so verify works after sign. */
+    private var signature: ByteArray? = null
 
     override fun onClicked(item: FeatureModel) {
         val result = when (item.enum) {
@@ -71,62 +80,92 @@ class ED25519ExampleActivity : AlgorithmExampleActivity() {
             } else {
                 unsupported("ED25519 Keystore sign and verify", "Android 13")
             }
-            "ED25519_BIOMETRIC" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            "ED25519_BIOMETRIC_SIGN" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 return signWithBiometric()
             } else {
-                unsupported("Biometric Ed25519", "Android 13")
+                unsupported("Biometric Ed25519 sign", "Android 13")
+            }
+            "ED25519_BIOMETRIC_VERIFY" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                return verifySignature()
+            } else {
+                unsupported("Biometric Ed25519 verify", "Android 13")
             }
             else -> return
         }
         showResult(result)
     }
 
-    /** A key that needs a strong biometric for every use: generateKey, initSign, BiometricPrompt, finish. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun signWithBiometric() {
+        val log = DemoLog()
         if (BiometricManager.from(this).canAuthenticate(BIOMETRIC_STRONG) != BiometricManager.BIOMETRIC_SUCCESS) {
-            showResult(ExampleResult("Biometric Ed25519", listOf(ResultLine("not available", "Enroll a strong biometric first."))))
+            log.add("not available", "Enroll a strong biometric first.")
+            showResult(ExampleResult("Biometric Ed25519 sign", log.lines))
             return
         }
         val vault = CryptoVaultED25519AndroidKeyStore.create()
-        val data = "Transfer 10 to account 42".toByteArray()
         val protection = KeyProtection(
             userAuthenticationValiditySeconds = 0, // every use
             userAuthenticationType = UserAuthenticationType.BIOMETRIC_STRONG,
         )
+        signature = null
         try {
             vault.deleteKey(ALIAS)
             vault.generateKey(ALIAS, Ed25519KeyOptions(protection))
-            val operation = vault.initSign(ALIAS, data)
+            log.add("generateKey()", "new key for every use")
+            val operation = vault.initSign(ALIAS, DATA)
+            log.add("initSign()", "waiting for biometric")
 
             val callback = object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    // scenario() shows a CryptoVaultException as the result.
-                    showResult(
-                        scenario("Biometric Ed25519") {
-                            val signature = operation.finish()
-                            listOf(ResultLine("signature verified", vault.verify(ALIAS, data, signature).toString()))
-                        },
-                    )
+                    try {
+                        val output = operation.finish()
+                        signature = output
+                        log.add("finish(), signature (base64)", output.base64())
+                    } catch (e: CryptoVaultException) {
+                        log.add("error code", e.code.name)
+                    }
+                    showResult(ExampleResult("Biometric Ed25519 sign", log.lines))
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    showResult(ExampleResult("Biometric Ed25519", listOf(ResultLine("prompt closed", errString.toString()))))
+                    log.add("prompt closed", errString)
+                    showResult(ExampleResult("Biometric Ed25519 sign", log.lines))
                 }
             }
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Biometric Ed25519")
+                .setTitle("Biometric Ed25519 sign")
                 .setAllowedAuthenticators(BIOMETRIC_STRONG)
                 .setNegativeButtonText("Cancel")
                 .build()
             BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback)
                 .authenticate(promptInfo, BiometricPrompt.CryptoObject(operation.signature))
         } catch (e: CryptoVaultException) {
-            showResult(ExampleResult("Biometric Ed25519", listOf(ResultLine("error code", e.code.name))))
+            log.add("error code", e.code.name)
+            showResult(ExampleResult("Biometric Ed25519 sign", log.lines))
         }
+    }
+
+    /** Verifying uses the public key, so it needs no biometric. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun verifySignature() {
+        val log = DemoLog()
+        val signature = signature
+        if (signature == null) {
+            log.add("nothing to verify", "Run \"biometric sign\" first.")
+        } else {
+            try {
+                val verified = CryptoVaultED25519AndroidKeyStore.create().verify(ALIAS, DATA, signature)
+                log.add("verify()", verified)
+            } catch (e: CryptoVaultException) {
+                log.add("error code", e.code.name)
+            }
+        }
+        showResult(ExampleResult("Biometric Ed25519 verify", log.lines))
     }
 
     private companion object {
         const val ALIAS = "biometric_ed25519"
+        val DATA = "Transfer 10 to account 42".toByteArray()
     }
 }

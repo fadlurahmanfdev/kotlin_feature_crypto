@@ -12,10 +12,10 @@ import com.fadlurahmanfdev.crypto_vault.model.UserAuthenticationType
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.FeatureModel
-import com.fadlurahmanfdev.example.data.ResultLine
 import com.fadlurahmanfdev.example.domain.runner.AesBestPracticeRunner
 import com.fadlurahmanfdev.example.domain.runner.AesExampleRunner
-import com.fadlurahmanfdev.example.domain.runner.scenario
+import com.fadlurahmanfdev.example.domain.runner.DemoLog
+import com.fadlurahmanfdev.example.domain.runner.base64
 
 class AESExampleActivity : AlgorithmExampleActivity() {
 
@@ -63,11 +63,20 @@ class AESExampleActivity : AlgorithmExampleActivity() {
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_aes,
-            title = "Best practice: biometric per use",
-            desc = "A strong biometric for every use: init, BiometricPrompt.CryptoObject, finish.",
-            enum = "AES_BIOMETRIC",
+            title = "Best practice: biometric encrypt",
+            desc = "A strong biometric for every use: initEncrypt, BiometricPrompt, finish.",
+            enum = "AES_BIOMETRIC_ENCRYPT",
+        ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_algorithm_aes,
+            title = "Best practice: biometric decrypt",
+            desc = "Decrypts what biometric encrypt made: initDecrypt, BiometricPrompt, finish.",
+            enum = "AES_BIOMETRIC_DECRYPT",
         ),
     )
+
+    /** Kept in memory only, so decrypt works after encrypt. */
+    private var payload: ByteArray? = null
 
     override fun onClicked(item: FeatureModel) {
         val result = when (item.enum) {
@@ -77,16 +86,18 @@ class AESExampleActivity : AlgorithmExampleActivity() {
             "FAILURES" -> runner.runFailures()
             "AES_BEST_PRACTICE" -> bestPractice.runMessage()
             "AES_BEST_PRACTICE_CHUNKS" -> bestPractice.runChunks()
-            "AES_BIOMETRIC" -> return encryptWithBiometric()
+            "AES_BIOMETRIC_ENCRYPT" -> return encryptWithBiometric()
+            "AES_BIOMETRIC_DECRYPT" -> return decryptWithBiometric()
             else -> return
         }
         showResult(result)
     }
 
-    /** A key that needs a strong biometric for every use: generateKey, initEncrypt, BiometricPrompt, finish. */
     private fun encryptWithBiometric() {
+        val log = DemoLog()
         if (BiometricManager.from(this).canAuthenticate(BIOMETRIC_STRONG) != BiometricManager.BIOMETRIC_SUCCESS) {
-            showResult(ExampleResult("Biometric AES-GCM", listOf(ResultLine("not available", "Enroll a strong biometric first."))))
+            log.add("not available", "Enroll a strong biometric first.")
+            showResult(ExampleResult("Biometric AES-GCM encrypt", log.lines))
             return
         }
         val vault = CryptoVaultAESAndroidKeyStore.create()
@@ -94,67 +105,88 @@ class AESExampleActivity : AlgorithmExampleActivity() {
             userAuthenticationValiditySeconds = 0, // every use
             userAuthenticationType = UserAuthenticationType.BIOMETRIC_STRONG,
         )
+        payload = null
         try {
             vault.deleteKey(ALIAS)
             vault.generateKey(ALIAS, AESKeyOptions(protection))
-            val operation = vault.initEncrypt(ALIAS, "Transfer 10 to account 42".toByteArray())
+            log.add("generateKey()", "new key for every use")
+            val operation = vault.initEncrypt(ALIAS, DATA)
+            log.add("initEncrypt()", "waiting for biometric")
 
             val callback = object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     try {
-                        decryptWithBiometric(vault, operation.finish())
+                        val output = operation.finish()
+                        payload = output
+                        log.add("finish(), payload (base64)", output.base64())
                     } catch (e: CryptoVaultException) {
-                        showResult(ExampleResult("Biometric AES-GCM", listOf(ResultLine("error code", e.code.name))))
+                        log.add("error code", e.code.name)
                     }
+                    showResult(ExampleResult("Biometric AES-GCM encrypt", log.lines))
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    showResult(ExampleResult("Biometric AES-GCM", listOf(ResultLine("prompt closed", errString.toString()))))
+                    log.add("prompt closed", errString)
+                    showResult(ExampleResult("Biometric AES-GCM encrypt", log.lines))
                 }
             }
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Biometric AES-GCM")
+                .setTitle("Biometric AES-GCM encrypt")
                 .setAllowedAuthenticators(BIOMETRIC_STRONG)
                 .setNegativeButtonText("Cancel")
                 .build()
             BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback)
                 .authenticate(promptInfo, BiometricPrompt.CryptoObject(operation.cipher))
         } catch (e: CryptoVaultException) {
-            showResult(ExampleResult("Biometric AES-GCM", listOf(ResultLine("error code", e.code.name))))
+            log.add("error code", e.code.name)
+            showResult(ExampleResult("Biometric AES-GCM encrypt", log.lines))
         }
     }
 
-    /** Decrypting is another use of the key, so it asks again. */
-    private fun decryptWithBiometric(vault: CryptoVaultAESAndroidKeyStore, payload: ByteArray) {
-        val operation = vault.initDecrypt(ALIAS, payload)
-
-        val callback = object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                // scenario() shows a CryptoVaultException as the result.
-                showResult(
-                    scenario("Biometric AES-GCM") {
-                        listOf(
-                            ResultLine("payload bytes", payload.size.toString()),
-                            ResultLine("decrypted", String(operation.finish())),
-                        )
-                    },
-                )
-            }
-
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                showResult(ExampleResult("Biometric AES-GCM", listOf(ResultLine("prompt closed", errString.toString()))))
-            }
+    private fun decryptWithBiometric() {
+        val log = DemoLog()
+        val input = payload
+        if (input == null) {
+            log.add("nothing to decrypt", "Run \"biometric encrypt\" first.")
+            showResult(ExampleResult("Biometric AES-GCM decrypt", log.lines))
+            return
         }
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Biometric AES-GCM")
-            .setAllowedAuthenticators(BIOMETRIC_STRONG)
-            .setNegativeButtonText("Cancel")
-            .build()
-        BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback)
-            .authenticate(promptInfo, BiometricPrompt.CryptoObject(operation.cipher))
+        val vault = CryptoVaultAESAndroidKeyStore.create()
+        try {
+            val operation = vault.initDecrypt(ALIAS, input)
+            log.add("initDecrypt()", "waiting for biometric")
+
+            val callback = object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    try {
+                        val plainText = operation.finish()
+                        log.add("finish(), decrypted", String(plainText))
+                    } catch (e: CryptoVaultException) {
+                        log.add("error code", e.code.name)
+                    }
+                    showResult(ExampleResult("Biometric AES-GCM decrypt", log.lines))
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    log.add("prompt closed", errString)
+                    showResult(ExampleResult("Biometric AES-GCM decrypt", log.lines))
+                }
+            }
+            val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Biometric AES-GCM decrypt")
+                .setAllowedAuthenticators(BIOMETRIC_STRONG)
+                .setNegativeButtonText("Cancel")
+                .build()
+            BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback)
+                .authenticate(promptInfo, BiometricPrompt.CryptoObject(operation.cipher))
+        } catch (e: CryptoVaultException) {
+            log.add("error code", e.code.name)
+            showResult(ExampleResult("Biometric AES-GCM decrypt", log.lines))
+        }
     }
 
     private companion object {
         const val ALIAS = "biometric_aes"
+        val DATA = "Transfer 10 to account 42".toByteArray()
     }
 }
