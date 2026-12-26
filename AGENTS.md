@@ -143,8 +143,8 @@ Sort a new rule with these questions, in order:
 4. Is it a limit of the platform (Keystore signs at most 16 KiB)? Then it is flow. Document it.
 
 The library never adds a label, a version, a header or a field of its own, and never builds `aad`, `info`, salt or
-signed bytes. The sample app shows one contract per algorithm. Labels in the sample app say "Flow:" for a raw library
-call and "Best practice:" for a call wrapped in the sample contract.
+signed bytes. The sample app shows one contract per algorithm. Each sample example is one function in its activity:
+call, log, call, log, then show the result.
 
 ## Documentation
 

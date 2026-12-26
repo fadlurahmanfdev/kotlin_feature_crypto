@@ -7,6 +7,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.fadlurahmanfdev.example.R
+import com.fadlurahmanfdev.example.data.DemoLog
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.FeatureModel
 import com.google.android.material.appbar.MaterialToolbar
@@ -44,7 +45,8 @@ abstract class AlgorithmExampleActivity : AppCompatActivity(), ListExampleAdapte
         rv.adapter = adapter
     }
 
-    protected fun showResult(result: ExampleResult) {
-        ResultBottomSheet.show(supportFragmentManager, result)
+    /** Shows the lines of one example. Safe to call from a background thread. */
+    protected fun show(title: String, log: DemoLog) = runOnUiThread {
+        ResultBottomSheet.show(supportFragmentManager, ExampleResult(title, log.lines))
     }
 }

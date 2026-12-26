@@ -116,7 +116,7 @@ Every app has its own contract, and two apps can have different ones. The librar
 
 Build the bytes the same way on both sides. Put a length in front of every field that can change in size, because joining bare fields can give two different messages the same bytes. Use a different label for each flow, so that a signature or a payload made for one flow cannot be used in another.
 
-The sample app shows one contract for each algorithm. Each algorithm screen has rows that start with **Flow:** (the raw library call) and rows that start with **Best practice:** (the same call inside a contract). The contract code is in `app/.../domain/contract` and the checks of the other side (a stand-in for your server) are in `domain/recipient`. They are examples. Copy them, change them, or write your own, as long as both sides build the same bytes. In the examples below, `buildSignedMessage` and `buildKdfInfo` stand for your own code of that kind.
+The sample app shows one contract for each algorithm. Each algorithm screen has one row for each example, and each example is one function in that screen's activity. The contract code is in `app/.../domain/contract` and the checks of the other side (a stand-in for your server) are in `domain/recipient`. They are examples. Copy them, change them, or write your own, as long as both sides build the same bytes. In the examples below, `buildSignedMessage` and `buildKdfInfo` stand for your own code of that kind.
 
 ### The other side
 
@@ -283,7 +283,7 @@ val pair = ecdsa.generateKey()
 val sig = ecdsa.sign(pair.privateKeyBytes, signed)
 ```
 
-The library signs exactly the bytes you pass. It hashes them once with SHA-256. The signature is raw `r` then `s`, each 32 bytes big-endian, 64 bytes in all. A server verifies the same bytes with any ECDSA P-256 SHA-256 verifier. Both forms are standard, and your protocol picks one: JWS (`ES256`) uses raw `r` then `s`, while X.509, OpenSSL, Java `Signature` and WebAuthn use ASN.1 DER. The library gives and takes the raw form only. If the other side needs DER, convert it in your app, and be strict: accept only the one shortest DER form. The sample app has a converter (`EcdsaDerContract`) and a "Best practice: DER signature for a server" example.
+The library signs exactly the bytes you pass. It hashes them once with SHA-256. The signature is raw `r` then `s`, each 32 bytes big-endian, 64 bytes in all. A server verifies the same bytes with any ECDSA P-256 SHA-256 verifier. Both forms are standard, and your protocol picks one: JWS (`ES256`) uses raw `r` then `s`, while X.509, OpenSSL, Java `Signature` and WebAuthn use ASN.1 DER. The library gives and takes the raw form only. If the other side needs DER, convert it in your app, and be strict: accept only the one shortest DER form. The sample app has a converter (`EcdsaDerContract`) and a "DER Signature" example.
 
 - What `data` holds (a label for the flow, a key ID, an identifier, a challenge or message ID, a time, the content) is your contract. Use a different label for each flow, and put a length in front of each field that can change in size. A signature made for one set of bytes does not verify for another.
 - `verify` returns `false` for every bad signature and does not say why. It throws `INVALID_KEY` when the public key is not a valid P-256 key.
