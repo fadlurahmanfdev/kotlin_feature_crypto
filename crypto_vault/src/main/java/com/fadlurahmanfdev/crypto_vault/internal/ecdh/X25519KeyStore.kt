@@ -34,6 +34,8 @@ internal object X25519KeyStore {
                 try {
                     AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec)
                 } catch (e: InvalidAlgorithmParameterException) {
+                    // Keystore also uses it for "no biometric enrolled", which is not about the algorithm.
+                    if (e.cause is IllegalStateException) throw e
                     throw CryptoVaultException(
                         CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
                         "This device cannot make X25519 keys in Android Keystore",

@@ -1,8 +1,10 @@
 package com.fadlurahmanfdev.crypto_vault.api.encryption
 
 import android.security.keystore.KeyProperties
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultCipherOperation
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.internal.aes.AesAead
+import com.fadlurahmanfdev.crypto_vault.internal.aes.AesCipher
 import com.fadlurahmanfdev.crypto_vault.internal.shared.AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.AESKeyOptions
@@ -55,6 +57,7 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultKeyStoreM
                         keyStoreAlias,
                         KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
                         options.protection,
+                        perUseSupported = true,
                     ) {
                         setKeySize(KEY_BITS)
                         setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -100,5 +103,36 @@ class CryptoVaultAESAndroidKeyStore private constructor() : CryptoVaultKeyStoreM
     ): ByteArray =
         vaultCall("decrypt with the Keystore AES key") {
             AesAead.open(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), payloadBytes, aadBytes)
+        }
+
+    /**
+     * Starts [encrypt] for a key that needs the user to authenticate.
+     * [CryptoVaultCipherOperation.finish] returns the same
+     * payload as [encrypt]. The input is copied now, so a later change of your arrays has no effect.
+     */
+    fun initEncrypt(
+        keyStoreAlias: String,
+        plainTextBytes: ByteArray,
+        aadBytes: ByteArray = ByteArray(0),
+    ): CryptoVaultCipherOperation =
+        vaultCall("start to encrypt with the Keystore AES key") {
+            AesAead.requireSealSize(plainTextBytes)
+            val plainText = plainTextBytes.copyOf()
+            val aad = aadBytes.copyOf()
+            val cipher = AesCipher.encryptor(AndroidKeyStore.secretKey(keyStoreAlias, "AES"))
+            CryptoVaultCipherOperation(cipher, "encrypt with the Keystore AES key") { AesAead.seal(it, plainText, aad) }
+        }
+
+    /** Starts [decrypt] for a key that needs the user to authenticate, as [initEncrypt] does for [encrypt]. */
+    fun initDecrypt(
+        keyStoreAlias: String,
+        payloadBytes: ByteArray,
+        aadBytes: ByteArray = ByteArray(0),
+    ): CryptoVaultCipherOperation =
+        vaultCall("start to decrypt with the Keystore AES key") {
+            val payload = payloadBytes.copyOf()
+            val aad = aadBytes.copyOf()
+            val cipher = AesAead.opener(AndroidKeyStore.secretKey(keyStoreAlias, "AES"), payload)
+            CryptoVaultCipherOperation(cipher, "decrypt with the Keystore AES key") { AesAead.open(it, payload, aad) }
         }
 }

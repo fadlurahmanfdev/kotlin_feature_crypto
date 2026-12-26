@@ -18,6 +18,8 @@ import com.fadlurahmanfdev.crypto_vault.model.X25519KeyOptions
  * - Makes a key that can only agree on secrets. Use `CryptoVaultED25519AndroidKeyStore` with another alias for
  *   signing.
  * - Derives the key in app memory, because Keystore does not derive keys. The raw secret is wiped at once.
+ * - Supports user authentication with a time window only. `KeyProtection` with `0` seconds (every use) throws
+ *   `ALGORITHM_NOT_SUPPORTED`.
  * - Refuses an alias that is taken in [generateKey], and throws `STRONG_BOX_NOT_SUPPORTED` when StrongBox is
  *   asked for, because StrongBox does not support X25519. Tells where a key lives with [getKeyInfo].
  * - Takes the public key of the peer as bytes, so the peer can be any party. Make a key with [generateKey]

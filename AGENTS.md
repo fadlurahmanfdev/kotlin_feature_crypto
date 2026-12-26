@@ -60,6 +60,8 @@ Before you finish a change, `ktlintCheck`, `detekt` and the unit tests must pass
   `ALGORITHM_NOT_SUPPORTED` on older devices.
 - The public API takes and returns plain values (`ByteArray`, `String`, `Boolean`, enums, small data classes).
   Keystore keys are referred to by alias. Do not expose `java.security` key objects.
+- One exception: `CryptoVaultCipherOperation` and `CryptoVaultSignatureOperation` expose the initialised `Cipher` / `Signature`, because
+  `BiometricPrompt.CryptoObject` needs it. They are operations, not keys. Add no other exception without approval.
 - The public API throws only `CryptoVaultException`. Wrap calls with `vaultCall(...)` from `internal/VaultCall.kt`.
 - Never turn a thrown error into `null` or a default value in a public function.
 - `CryptoVaultException` keeps a minimal shape: `code`, `message`, `cause`.
@@ -69,6 +71,28 @@ Before you finish a change, `ktlintCheck`, `detekt` and the unit tests must pass
 - Keep keys inside the TEE or hardware-backed Keystore when applicable.
 - Style: ktlint (120 columns, see `.editorconfig`) and detekt (`config/detekt/detekt.yml`).
 - Do not change the library version (`crypto_vault/build.gradle.kts`, README) unless the user asks.
+
+## Versioning
+
+For version `x.y.z`:
+
+| Change | Raise |
+|---|---|
+| A fix only, no new feature | `z` |
+| A new feature without breaking changes, also a "v2" of an existing feature | `y` |
+| A total breaking change | `x` |
+
+Avoid a breaking change. Make one only when it is necessary or the user asks. Apps already use this library, so keep
+source and binary compatibility: a new parameter on a `data class` also keeps the old constructor and `copy` as
+`@Deprecated(level = HIDDEN)` overloads.
+
+## Platform first, client requests are input
+
+- The library owns its API. A request from a client team is input, not the spec. Clients follow the library.
+- Check every request against the platform and the crypto dependencies: what they offer, their names, their limits.
+  Use their names. Offer what the platform offers, not only what one team asked for.
+- Separate three things: what the platform or algorithm needs (fixed), the flow (library), and best practice (the
+  app's choice, shown in the sample app and README).
 
 ## Role-neutral library
 

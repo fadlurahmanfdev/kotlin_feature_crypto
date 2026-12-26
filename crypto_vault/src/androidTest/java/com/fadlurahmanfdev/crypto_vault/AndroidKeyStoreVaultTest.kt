@@ -101,7 +101,7 @@ class AndroidKeyStoreVaultTest {
         assertCode(CryptoVaultErrorCode.INVALID_ARGUMENT) {
             vault.generateKey(
                 alias("aes_bad_protection"),
-                AESKeyOptions(protection = KeyProtection(userAuthenticationValiditySeconds = 0)),
+                AESKeyOptions(protection = KeyProtection(userAuthenticationValiditySeconds = -1)),
             )
         }
         assertCode(CryptoVaultErrorCode.KEY_TYPE_MISMATCH) {

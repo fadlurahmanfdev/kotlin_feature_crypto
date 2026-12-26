@@ -10,6 +10,11 @@ internal fun Signature.signBytes(
     data: ByteArray,
 ): ByteArray {
     initSign(key)
+    return signData(data)
+}
+
+/** Finishes a signature that `initSign` has started. */
+internal fun Signature.signData(data: ByteArray): ByteArray {
     update(data)
     return sign()
 }

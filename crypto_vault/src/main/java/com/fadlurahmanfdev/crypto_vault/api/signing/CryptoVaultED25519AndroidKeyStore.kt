@@ -3,8 +3,10 @@ package com.fadlurahmanfdev.crypto_vault.api.signing
 import android.os.Build
 import androidx.annotation.RequiresApi
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultSignatureOperation
 import com.fadlurahmanfdev.crypto_vault.internal.ed25519.Ed25519KeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.ed25519.Ed25519Ops
+import com.fadlurahmanfdev.crypto_vault.internal.shared.signData
 import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyOptions
@@ -87,5 +89,22 @@ class CryptoVaultED25519AndroidKeyStore private constructor() : CryptoVaultKeySt
     ): Boolean =
         vaultCall("verify with the Keystore Ed25519 key") {
             Ed25519Ops.verify(Ed25519KeyStore.publicKey(keyStoreAlias), data, signatureBytes)
+        }
+
+    /**
+     * Starts [sign] for a key that needs the user to authenticate.
+     * [CryptoVaultSignatureOperation.finish] returns the same
+     * signature format as [sign]. [data] is copied now, so what the user approves cannot change later.
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun initSign(
+        keyStoreAlias: String,
+        data: ByteArray,
+    ): CryptoVaultSignatureOperation =
+        vaultCall("start to sign with the Keystore Ed25519 key") {
+            Ed25519KeyStore.requireMessage(data)
+            val input = data.copyOf()
+            val signature = Ed25519KeyStore.signer(keyStoreAlias)
+            CryptoVaultSignatureOperation(signature, "sign with the Keystore Ed25519 key") { it.signData(input) }
         }
 }

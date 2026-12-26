@@ -19,11 +19,16 @@ internal object AesCipher {
         key: SecretKey,
         plainTextBytes: ByteArray,
         aadBytes: ByteArray = ByteArray(0),
+    ): EncryptedData = encrypt(encryptor(key), plainTextBytes, aadBytes)
+
+    /** Finishes a cipher from [encryptor]. */
+    fun encrypt(
+        cipher: Cipher,
+        plainTextBytes: ByteArray,
+        aadBytes: ByteArray,
     ): EncryptedData {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        if (aadBytes.isNotEmpty()) cipher.updateAAD(aadBytes)
-        return EncryptedData(encryptedBytes = cipher.doFinal(plainTextBytes), ivBytes = cipher.iv)
+        val encryptedBytes = finish(cipher, plainTextBytes, aadBytes)
+        return EncryptedData(encryptedBytes = encryptedBytes, ivBytes = cipher.iv)
     }
 
     /** [encryptedBytes] is the cipher text followed by the tag. */
@@ -32,10 +37,25 @@ internal object AesCipher {
         encryptedBytes: ByteArray,
         ivBytes: ByteArray,
         aadBytes: ByteArray = ByteArray(0),
+    ): ByteArray = finish(decryptor(key, ivBytes), encryptedBytes, aadBytes)
+
+    fun encryptor(key: SecretKey): Cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key) }
+
+    fun decryptor(
+        key: SecretKey,
+        ivBytes: ByteArray,
+    ): Cipher =
+        Cipher.getInstance(TRANSFORMATION).apply {
+            init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, ivBytes))
+        }
+
+    /** The `aad` goes in here, not at init: a per-use key accepts no data before the user authenticates. */
+    fun finish(
+        cipher: Cipher,
+        inputBytes: ByteArray,
+        aadBytes: ByteArray,
     ): ByteArray {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, ivBytes))
         if (aadBytes.isNotEmpty()) cipher.updateAAD(aadBytes)
-        return cipher.doFinal(encryptedBytes)
+        return cipher.doFinal(inputBytes)
     }
 }

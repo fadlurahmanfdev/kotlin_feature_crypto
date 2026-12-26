@@ -1,11 +1,23 @@
 package com.fadlurahmanfdev.example.presentation
 
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import com.fadlurahmanfdev.crypto_vault.api.signing.CryptoVaultECDSAAndroidKeyStore
+import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
+import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
+import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
+import com.fadlurahmanfdev.crypto_vault.model.UserAuthenticationType
 import com.fadlurahmanfdev.example.R
+import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.FeatureModel
+import com.fadlurahmanfdev.example.data.ResultLine
 import com.fadlurahmanfdev.example.domain.runner.EcdsaDerBestPracticeRunner
+import com.fadlurahmanfdev.example.domain.runner.EcdsaExampleRunner
 import com.fadlurahmanfdev.example.domain.runner.SignatureScheme
 import com.fadlurahmanfdev.example.domain.runner.SigningBestPracticeRunner
-import com.fadlurahmanfdev.example.domain.runner.EcdsaExampleRunner
+import com.fadlurahmanfdev.example.domain.runner.scenario
 
 class ECDSAExampleActivity : AlgorithmExampleActivity() {
 
@@ -46,6 +58,12 @@ class ECDSAExampleActivity : AlgorithmExampleActivity() {
             desc = "The library gives raw r|s. Your protocol may need DER: convert it in your app, with strict checks, and verify with plain Java.",
             enum = "ECDSA_DER_BEST_PRACTICE",
         ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_algorithm_ec,
+            title = "Best practice: biometric per use",
+            desc = "A strong biometric for every use: init, BiometricPrompt.CryptoObject, finish.",
+            enum = "ECDSA_BIOMETRIC",
+        ),
     )
 
     override fun onClicked(item: FeatureModel) {
@@ -55,8 +73,57 @@ class ECDSAExampleActivity : AlgorithmExampleActivity() {
             "ECDSA_BEST_PRACTICE" -> bestPractice.run()
             "ECDSA_DER_BEST_PRACTICE" -> derBestPractice.run()
             "ECDSA_KEYSTORE_SIGN_VERIFY" -> runner.runKeyStoreSignAndVerify(this)
+            "ECDSA_BIOMETRIC" -> return signWithBiometric()
             else -> return
         }
         showResult(result)
+    }
+
+    /** A key that needs a strong biometric for every use: generateKey, initSign, BiometricPrompt, finish. */
+    private fun signWithBiometric() {
+        if (BiometricManager.from(this).canAuthenticate(BIOMETRIC_STRONG) != BiometricManager.BIOMETRIC_SUCCESS) {
+            showResult(ExampleResult("Biometric ECDSA", listOf(ResultLine("not available", "Enroll a strong biometric first."))))
+            return
+        }
+        val vault = CryptoVaultECDSAAndroidKeyStore.create()
+        val data = "Transfer 10 to account 42".toByteArray()
+        val protection = KeyProtection(
+            userAuthenticationValiditySeconds = 0, // every use
+            userAuthenticationType = UserAuthenticationType.BIOMETRIC_STRONG,
+        )
+        try {
+            vault.deleteKey(ALIAS)
+            vault.generateKey(ALIAS, ECKeyOptions(protection))
+            val operation = vault.initSign(ALIAS, data)
+
+            val callback = object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    // scenario() shows a CryptoVaultException as the result.
+                    showResult(
+                        scenario("Biometric ECDSA") {
+                            val signature = operation.finish()
+                            listOf(ResultLine("signature verified", vault.verify(ALIAS, data, signature).toString()))
+                        },
+                    )
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    showResult(ExampleResult("Biometric ECDSA", listOf(ResultLine("prompt closed", errString.toString()))))
+                }
+            }
+            val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Biometric ECDSA")
+                .setAllowedAuthenticators(BIOMETRIC_STRONG)
+                .setNegativeButtonText("Cancel")
+                .build()
+            BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback)
+                .authenticate(promptInfo, BiometricPrompt.CryptoObject(operation.signature))
+        } catch (e: CryptoVaultException) {
+            showResult(ExampleResult("Biometric ECDSA", listOf(ResultLine("error code", e.code.name))))
+        }
+    }
+
+    private companion object {
+        const val ALIAS = "biometric_ecdsa"
     }
 }

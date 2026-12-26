@@ -1,6 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault.internal.shared
 
 import android.os.Build
+import android.security.KeyStoreException
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.StrongBoxUnavailableException
 import android.security.keystore.UserNotAuthenticatedException
@@ -25,8 +26,15 @@ internal inline fun <T> vaultCall(
     }
 }
 
+/** Keystore does not always throw [UserNotAuthenticatedException]: a per-use key fails when it finishes. */
 private fun isUserNotAuthenticated(error: Throwable): Boolean =
-    error is UserNotAuthenticatedException || error.message == "Key user not authenticated"
+    error is UserNotAuthenticatedException ||
+        error.message?.startsWith("Key user not authenticated") == true ||
+        (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                error is KeyStoreException &&
+                error.numericErrorCode == KeyStoreException.ERROR_USER_AUTHENTICATION_REQUIRED
+        )
 
 /**
  * `true` when the key itself cannot be used right now, whatever the input is: the key was invalidated, or the

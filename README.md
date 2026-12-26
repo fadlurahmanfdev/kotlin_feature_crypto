@@ -12,14 +12,14 @@ If you find my apps, libraries, or plugins helpful and would like to support the
 Crypto Vault is a Kotlin library for encryption, signing and key agreement on Android. It covers AES, RSA, ECDSA and ECDH (P-256), Ed25519, X25519 and HPKE. You can hold the keys in your own code, or keep them inside Android Keystore (TEE or StrongBox).
 
 - **Min SDK:** 24
-- **Version:** `4.0.0`
+- **Version:** `4.1.0`
 - **Dependencies:** `androidx.annotation`, [Tink](https://github.com/tink-crypto/tink-java) (software Ed25519, X25519 and HPKE, and the P-256 key checks)
 
 ## Installation
 
 ```kotlin
 dependencies {
-    implementation("com.fadlurahmanfdev:crypto_vault:4.0.0")
+    implementation("com.fadlurahmanfdev:crypto_vault:4.1.0")
 }
 ```
 
@@ -68,19 +68,19 @@ Create each vault with `ClassName.create()`.
 | Class | Keys | Operations |
 |---|---|---|
 | `api.encryption.CryptoVaultAES` | yours | `generateKey`, `encrypt`, `decrypt` |
-| `api.encryption.CryptoVaultAESAndroidKeyStore` | Keystore | `generateKey`, `encrypt`, `decrypt` |
+| `api.encryption.CryptoVaultAESAndroidKeyStore` | Keystore | `generateKey`, `encrypt`, `decrypt`, `initEncrypt`, `initDecrypt` |
 | `api.encryption.CryptoVaultRSAOAEP` | yours | `generateKey`, `encrypt`, `decrypt`, `derivePublicKey` |
-| `api.encryption.CryptoVaultRSAOAEPAndroidKeyStore` | Keystore (API 35) | `generateKey`, `getPublicKey`, `getKeyInfo`, `encrypt`, `decrypt` |
+| `api.encryption.CryptoVaultRSAOAEPAndroidKeyStore` | Keystore (API 35) | `generateKey`, `getPublicKey`, `getKeyInfo`, `encrypt`, `decrypt`, `initDecrypt` |
 | `api.signing.CryptoVaultRSAPSS` | yours | `generateKey`, `sign`, `verify`, `derivePublicKey` |
-| `api.signing.CryptoVaultRSAPSSAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
+| `api.signing.CryptoVaultRSAPSSAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify`, `initSign` |
 | `api.signing.CryptoVaultECDSA` | yours | `generateKey`, `sign`, `verify`, `derivePublicKey` |
-| `api.signing.CryptoVaultECDSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
+| `api.signing.CryptoVaultECDSAAndroidKeyStore` | Keystore | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify`, `initSign` |
 | `api.keyagreement.CryptoVaultECDH` | yours | `generateKey`, `deriveAESKey`, `derivePublicKey` |
 | `api.keyagreement.CryptoVaultECDHAndroidKeyStore` | Keystore (API 31) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
 | `api.keyagreement.CryptoVaultX25519` | yours | `generateKey`, `derivePublicKey`, `deriveAESKey` |
 | `api.keyagreement.CryptoVaultX25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `deriveAESKey` |
 | `api.signing.CryptoVaultED25519` | yours | `generateKey`, `sign`, `verify`, `derivePublicKey` |
-| `api.signing.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify` |
+| `api.signing.CryptoVaultED25519AndroidKeyStore` | Keystore (API 33) | `generateKey`, `getPublicKey`, `getKeyInfo`, `sign`, `verify`, `initSign` |
 | `api.hybrid.CryptoVaultHPKE` | yours | `isSupported`, `generateKey`, `encrypt`, `decrypt`, `derivePublicKey` |
 | `api.CryptoVaultKeyStoreManager` | Keystore | `isStrongBoxSupported`, `isTeeSupported`, `isHardwareKeySupported`, `getKeyProtectionLevel`, `isKeyExist`, `deleteKey` |
 | `api.CryptoVaultCertificateManager` | Keystore | `getCertificate`, `getCertificateChain`, `getCertificateAlias` |
@@ -491,6 +491,73 @@ try {
 }
 ```
 
+## User authentication
+
+A Keystore key can ask the user to authenticate. Android fixes this when the key is made. The library passes your choice to Keystore and finishes the operation. **Your app owns the prompt**: its texts, cancel and retry. The library does not depend on `androidx.biometric`.
+
+| `KeyProtection` | Meaning |
+|---|---|
+| `userAuthenticationValiditySeconds` | `null`: no authentication. `0`: for every use. More than `0`: the key works for that many seconds after the user authenticates |
+| `userAuthenticationType` | `BIOMETRIC_STRONG`, `DEVICE_CREDENTIAL`, or `BIOMETRIC_STRONG_OR_DEVICE_CREDENTIAL` (default) |
+| `invalidatedByBiometricEnrollment` | `true` (Android default): a new biometric makes the key unusable for good |
+
+### Every use, with BiometricPrompt
+
+Call an `init...` method, give its `cipher` or `signature` to `BiometricPrompt`, and call `finish()` after the prompt succeeds. This needs `androidx.biometric` in your app.
+
+```kotlin
+val vault = CryptoVaultECDSAAndroidKeyStore.create()
+val protection = KeyProtection(
+    userAuthenticationValiditySeconds = 0,
+    userAuthenticationType = UserAuthenticationType.BIOMETRIC_STRONG,
+)
+val publicKey = vault.generateKey("payment", ECKeyOptions(protection))
+
+val operation = vault.initSign("payment", data)
+val callback = object : BiometricPrompt.AuthenticationCallback() {
+    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+        val signature = operation.finish()   // same format as sign(). It can throw CryptoVaultException
+    }
+}
+val promptInfo = BiometricPrompt.PromptInfo.Builder()
+    .setTitle("Confirm payment")
+    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+    .setNegativeButtonText("Cancel")
+    .build()
+BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
+    .authenticate(promptInfo, BiometricPrompt.CryptoObject(operation.signature))
+```
+
+| Class | Methods | Put in `CryptoObject` |
+|---|---|---|
+| `CryptoVaultAESAndroidKeyStore` | `initEncrypt`, `initDecrypt` | `operation.cipher` |
+| `CryptoVaultRSAOAEPAndroidKeyStore` | `initDecrypt` | `operation.cipher` |
+| `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore`, `CryptoVaultED25519AndroidKeyStore` | `initSign` | `operation.signature` |
+
+- Call `finish()` only. Do not call `doFinal()` or `sign()` yourself, or you get another format (for ECDSA, DER and not `r | s`).
+- Start a new operation for each prompt.
+- On a key for every use, `encrypt`, `decrypt` and `sign` throw `USER_NOT_AUTHENTICATED`. `verify` and RSA-OAEP `encrypt` use the public key and need no authentication.
+- Check `BiometricManager.canAuthenticate(...)` before `generateKey`. A key for every use needs an enrolled biometric.
+- The prompt must allow what the key allows. With a `CryptoObject`, `DEVICE_CREDENTIAL` works from Android 11 (API 30).
+- ECDH and X25519 keys do not support `0` seconds. They support a time window.
+
+### Android versions
+
+| Setting | Android 11 (API 30) and above | Android 7 to 10 (API 24 to 29) |
+|---|---|---|
+| Every use, `BIOMETRIC_STRONG` | yes | yes |
+| Every use, other types | yes | no |
+| Time window, `BIOMETRIC_STRONG_OR_DEVICE_CREDENTIAL` | yes | yes |
+| Time window, other types | yes | no |
+
+"No" throws `ALGORITHM_NOT_SUPPORTED`. The library never makes a weaker key instead. On Android 7 to 10, a key for every use must set `userAuthenticationType = UserAuthenticationType.BIOMETRIC_STRONG`.
+
+Android documents `invalidatedByBiometricEnrollment` for keys for every use with `BIOMETRIC_STRONG`. It ignores it when the device credential can unlock the key, so do not count on it there.
+
+### Which key for what
+
+For a high-risk action, use a strong biometric for every use. Use a time window when several operations follow one unlock. Settings cannot change on an existing key. To move to new settings, make a key under a new alias, encrypt your data again or register the new public key, then delete the old key.
+
 ## HPKE
 
 Use HPKE to **encrypt data to someone's public key**. Only the holder of the private key can read it. This is [RFC 9180](https://www.rfc-editor.org/rfc/rfc9180.html) in base mode, with HKDF-SHA256 and AES-256-GCM, built on Tink. HPKE is new in 4.0.0.
@@ -572,6 +639,8 @@ val vault = CryptoVaultAESAndroidKeyStore.create()
 if (!vault.isKeyExist("notes")) vault.generateKey("notes")
 val payload = vault.encrypt("notes", data, aad)
 val plain = vault.decrypt("notes", payload, aad)
+val encryptOperation = vault.initEncrypt("notes", data, aad)        // see User authentication
+val decryptOperation = vault.initDecrypt("notes", payload, aad)
 vault.deleteKey("notes")                         // the payload can never be opened again
 ```
 
@@ -599,6 +668,7 @@ val samePublicKey = keyStore.getPublicKey("rsa-decrypt")
 val keyInfo = keyStore.getKeyInfo("rsa-decrypt")        // keySize, protectionLevel
 val wrapped = keyStore.encrypt("rsa-decrypt", data)     // data is short, such as an AES key
 val unwrapped = keyStore.decrypt("rsa-decrypt", wrapped)
+val operation = keyStore.initDecrypt("rsa-decrypt", wrapped)  // see User authentication
 ```
 
 ### CryptoVaultRSAPSS
@@ -623,6 +693,7 @@ val publicKey = keyStore.generateKey("rsa-signing")
 val samePublicKey = keyStore.getPublicKey("rsa-signing")
 val keyInfo = keyStore.getKeyInfo("rsa-signing")
 val signature = keyStore.sign("rsa-signing", data)
+val operation = keyStore.initSign("rsa-signing", data)   // see User authentication
 val ok = keyStore.verify("rsa-signing", data, signature)
 ```
 
@@ -648,6 +719,7 @@ val publicKey = keyStore.generateKey("signing")
 val samePublicKey = keyStore.getPublicKey("signing")
 val level = keyStore.getKeyInfo("signing").protectionLevel
 val signature = keyStore.sign("signing", data)
+val operation = keyStore.initSign("signing", data)       // see User authentication
 val ok = keyStore.verify("signing", data, signature)
 ```
 
@@ -719,6 +791,7 @@ val publicKey = keyStore.generateKey("ed-key")
 val samePublicKey = keyStore.getPublicKey("ed-key")
 val level = keyStore.getKeyInfo("ed-key").protectionLevel
 val signature = keyStore.sign("ed-key", data)
+val operation = keyStore.initSign("ed-key", data)        // see User authentication
 val ok = keyStore.verify("ed-key", data, signature)
 ```
 
@@ -773,7 +846,7 @@ Every Keystore `generateKey` takes an optional options object.
 ```kotlin
 val protection = KeyProtection(
     strongBoxBacked = keyManager.isStrongBoxSupported(context),
-    userAuthenticationValiditySeconds = 30,  // the user must have unlocked in the last 30 seconds
+    userAuthenticationValiditySeconds = 30,  // the user must have authenticated in the last 30 seconds
     unlockedDeviceRequired = true,           // Android 9 and above
 )
 
@@ -795,7 +868,7 @@ CryptoVaultECDSAAndroidKeyStore.create().generateKey("attested-signing", ecOptio
 | `HPKESuite` | `X25519` or `X_WING` |
 | `CryptoVaultException` | `code` (see [Errors](#errors)), `message` and `cause` |
 
-`userAuthenticationValiditySeconds` needs the user to unlock with `BiometricPrompt` or the device credential first. If they have not, the call throws `USER_NOT_AUTHENTICATED`. Keys that need authentication on every use are not supported.
+With a time window, the user authenticates with `BiometricPrompt` or the device credential before the call. If they have not, the call throws `USER_NOT_AUTHENTICATED`. See [User authentication](#user-authentication).
 
 ## Errors
 
@@ -809,7 +882,7 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 | `INVALID_KEY` | Key bytes could not be parsed. For ECDSA and ECDH: the key is not a P-256 key, is not on the curve, or the public key does not match the private key. For Ed25519: a key is not 32 bytes, a public key is not a canonical point on the curve, or it is a small-order point. For RSA: a key is not an RSA key, is smaller than 2048 or bigger than 4096 bits, or its exponent is not 65537. For X25519: a key is not 32 bytes, or the peer key is a small-order point. For HPKE: a key has the wrong size, the two keys of a pair do not belong together, or an X25519 public key is a small-order point | Check the key format table above |
 | `INVALID_ARGUMENT` | Another argument is out of range, or the input is malformed | Read the exception message |
 | `KEY_PERMANENTLY_INVALIDATED` | The key can never be used again (for example the screen lock was removed) | Call `deleteKey`, then generate the key again. Data made with the old key is lost |
-| `USER_NOT_AUTHENTICATED` | The key needs a recent unlock | Authenticate the user, then retry |
+| `USER_NOT_AUTHENTICATED` | The key needs the user to authenticate | Time window: authenticate, then retry. Every use: call an `init...` method and `finish()` after the prompt |
 | `INTEGRITY_CHECK_FAILED` | AES, RSA-OAEP or HPKE data was changed or is malformed, or the key or `aadBytes` (AES) or `infoBytes` (HPKE) is wrong. The reason is never said, on purpose | Treat the data as not trusted |
 | `KEY_ALREADY_EXISTS` | A key already exists under the alias (`generateKey` of `CryptoVaultAESAndroidKeyStore`, `CryptoVaultRSAOAEPAndroidKeyStore`, `CryptoVaultRSAPSSAndroidKeyStore`, `CryptoVaultECDSAAndroidKeyStore`, `CryptoVaultECDHAndroidKeyStore`, `CryptoVaultX25519AndroidKeyStore` and `CryptoVaultED25519AndroidKeyStore`) | Use another alias, or call `deleteKey` first if you accept losing the old key |
 | `KEY_TYPE_MISMATCH` | The alias holds another type of key (for example an EC key where Ed25519 is expected), an EC key made for the other purpose (signing or key agreement), or an RSA key made for the other purpose (OAEP decryption or PSS signing) | Use another alias, or delete the key first |
@@ -818,6 +891,13 @@ The public API throws only `CryptoVaultException`. Its `code` is a `CryptoVaultE
 | `UNKNOWN` | Anything else | Read `cause` |
 
 `verify` returns `false` for a signature that does not match. It still throws `INVALID_KEY` when the public key itself is not valid.
+
+## Upgrading to 4.1.0
+
+No breaking change. Code and compiled libraries made for 4.0.0 keep working, and existing keys keep their protection.
+
+- New: [user authentication](#user-authentication) for every use, `KeyProtection.userAuthenticationType` and `invalidatedByBiometricEnrollment`, and the `init...` methods.
+- `userAuthenticationValiditySeconds = 0` now means every use. In 4.0.0 it threw `INVALID_ARGUMENT`.
 
 ## Upgrading to 4.0.0
 

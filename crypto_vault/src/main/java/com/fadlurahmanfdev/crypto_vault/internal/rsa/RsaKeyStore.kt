@@ -91,7 +91,7 @@ internal object RsaKeyStore {
         keySize: Int,
     ): KeyPair {
         val spec =
-            AndroidKeyStore.spec(alias, purpose, options.protection) {
+            AndroidKeyStore.spec(alias, purpose, options.protection, perUseSupported = true) {
                 setKeySize(keySize)
                 setDigests(KeyProperties.DIGEST_SHA256)
                 if (purpose == KeyProperties.PURPOSE_DECRYPT) {

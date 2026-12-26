@@ -124,7 +124,7 @@ mavenPublishing {
     publishToMavenCentral(SonatypeHost.CENTRAL_PORTAL)
     signAllPublications()
 
-    coordinates("com.fadlurahmanfdev", "crypto_vault", "4.0.0")
+    coordinates("com.fadlurahmanfdev", "crypto_vault", "4.1.0")
 
     pom {
         name.set("Crypto Vault")

@@ -48,24 +48,41 @@ internal object RsaOaepOps {
      * [CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED]. A key that cannot be used right now (invalidated, or the
      * user must authenticate) is not hidden: that does not depend on the input.
      *
-     * [modulusBytes] is the size of the modulus of [privateKey]. The caught cause is dropped on purpose,
-     * because it would tell which check failed.
+     * [modulusBytes] is the size of the modulus of [privateKey].
      */
-    @Suppress("SwallowedException")
     fun decrypt(
         privateKey: PrivateKey,
         modulusBytes: Int,
         encryptedBytes: ByteArray,
     ): ByteArray {
+        requireModulusSize(modulusBytes, encryptedBytes)
+        return hidingFailure { decryptor(privateKey).doFinal(encryptedBytes) }
+    }
+
+    fun requireModulusSize(
+        modulusBytes: Int,
+        encryptedBytes: ByteArray,
+    ) {
         if (encryptedBytes.size != modulusBytes) throw openFailed()
+    }
+
+    fun decryptor(privateKey: PrivateKey): Cipher =
+        Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, privateKey, oaepSpec()) }
+
+    /** Finishes a cipher from [decryptor]. */
+    fun decrypt(
+        cipher: Cipher,
+        encryptedBytes: ByteArray,
+    ): ByteArray = hidingFailure { cipher.doFinal(encryptedBytes) }
+
+    /** The caught cause is dropped on purpose, because it would tell which check failed. */
+    @Suppress("SwallowedException")
+    private inline fun hidingFailure(block: () -> ByteArray): ByteArray =
         try {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, privateKey, oaepSpec())
-            return cipher.doFinal(encryptedBytes)
+            block()
         } catch (e: Exception) {
             throw if (isKeyStateFailure(e)) e else openFailed()
         }
-    }
 
     private fun oaepSpec() = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT)
 
