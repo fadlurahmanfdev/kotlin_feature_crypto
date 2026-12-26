@@ -25,6 +25,8 @@ import javax.crypto.KeyAgreement
  * - Makes a key that can only agree on secrets. Use `CryptoVaultECDSAAndroidKeyStore` with another alias for
  *   signing.
  * - Derives the key in app memory, because Keystore does not derive keys. The raw secret is wiped at once.
+ * - Supports user authentication with a time window only. `KeyProtection` with `0` seconds (every use) throws
+ *   `ALGORITHM_NOT_SUPPORTED`.
  * - Refuses an alias that is taken in [generateKey]. Tells where a key lives with [getKeyInfo].
  *
  * Your app decides (contract):

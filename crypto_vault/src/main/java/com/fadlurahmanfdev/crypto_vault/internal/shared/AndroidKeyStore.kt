@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
 import com.fadlurahmanfdev.crypto_vault.model.KeyProtection
+import com.fadlurahmanfdev.crypto_vault.model.UserAuthenticationType
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -112,6 +113,7 @@ internal object AndroidKeyStore {
         alias: String,
         purposes: Int,
         protection: KeyProtection,
+        perUseSupported: Boolean = false,
         configure: KeyGenParameterSpec.Builder.() -> Unit,
     ): KeyGenParameterSpec {
         requireAlias(alias)
@@ -127,25 +129,32 @@ internal object AndroidKeyStore {
             builder.setIsStrongBoxBacked(true)
         }
         if (protection.unlockedDeviceRequired) requireUnlockedDevice(builder)
-        protection.userAuthenticationValiditySeconds?.let { seconds ->
-            if (seconds <= 0) {
-                throw CryptoVaultException(
-                    CryptoVaultErrorCode.INVALID_ARGUMENT,
-                    "userAuthenticationValiditySeconds must be positive, but was $seconds",
-                )
-            }
-            builder.setUserAuthenticationRequired(true)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                builder.setUserAuthenticationParameters(
-                    seconds,
-                    KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL,
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                builder.setUserAuthenticationValidityDurationSeconds(seconds)
-            }
+        UserAuthPolicy.resolve(protection, Build.VERSION.SDK_INT, perUseSupported)?.let {
+            requireUserAuthentication(builder, it)
         }
         return builder.build()
+    }
+
+    private fun requireUserAuthentication(
+        builder: KeyGenParameterSpec.Builder,
+        settings: UserAuthSettings,
+    ) {
+        builder.setUserAuthenticationRequired(true)
+        builder.setInvalidatedByBiometricEnrollment(settings.invalidatedByBiometricEnrollment)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val types =
+                when (settings.type) {
+                    UserAuthenticationType.BIOMETRIC_STRONG -> KeyProperties.AUTH_BIOMETRIC_STRONG
+                    UserAuthenticationType.DEVICE_CREDENTIAL -> KeyProperties.AUTH_DEVICE_CREDENTIAL
+                    UserAuthenticationType.BIOMETRIC_STRONG_OR_DEVICE_CREDENTIAL ->
+                        KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
+                }
+            builder.setUserAuthenticationParameters(settings.timeoutSeconds, types)
+        } else {
+            // -1 is how these versions say "every use".
+            @Suppress("DEPRECATION")
+            builder.setUserAuthenticationValidityDurationSeconds(settings.timeoutSeconds.takeIf { it > 0 } ?: -1)
+        }
     }
 
     private fun requireUnlockedDevice(builder: KeyGenParameterSpec.Builder) {

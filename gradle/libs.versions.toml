@@ -6,7 +6,7 @@ junit = "4.13.2"
 junitVersion = "1.1.5"
 espressoCore = "3.5.1"
 appcompat = "1.6.1"
-material = "1.14.0"
+material = "1.13.0"
 activity = "1.8.2"
 constraintlayout = "2.1.4"
 annotation = "1.9.1"
@@ -20,6 +20,7 @@ detekt = "1.23.8"
 dependencyCheck = "13.1.0"
 
 [libraries]
+androidx-biometric = { group = "androidx.biometric", name = "biometric", version = "1.1.0" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

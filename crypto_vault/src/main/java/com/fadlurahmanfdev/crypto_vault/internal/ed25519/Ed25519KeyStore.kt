@@ -7,7 +7,7 @@ import com.fadlurahmanfdev.crypto_vault.internal.shared.AndroidKeyStore
 import com.fadlurahmanfdev.crypto_vault.internal.shared.Curve25519
 import com.fadlurahmanfdev.crypto_vault.internal.shared.KeystoreKeyInfo
 import com.fadlurahmanfdev.crypto_vault.internal.shared.SignInput
-import com.fadlurahmanfdev.crypto_vault.internal.shared.signBytes
+import com.fadlurahmanfdev.crypto_vault.internal.shared.signData
 import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.Ed25519KeyOptions
 import java.security.InvalidAlgorithmParameterException
@@ -30,7 +30,7 @@ internal object Ed25519KeyStore {
         return AndroidKeyStore.createNew(alias) {
             AndroidKeyStore.requireChallenge(options.attestationChallenge)
             val spec =
-                AndroidKeyStore.spec(alias, KeyProperties.PURPOSE_SIGN, options.protection) {
+                AndroidKeyStore.spec(alias, KeyProperties.PURPOSE_SIGN, options.protection, perUseSupported = true) {
                     setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
                     // Ed25519 hashes inside the algorithm.
                     setDigests(KeyProperties.DIGEST_NONE)
@@ -40,6 +40,8 @@ internal object Ed25519KeyStore {
                 try {
                     AndroidKeyStore.generateKeyPair(KeyProperties.KEY_ALGORITHM_EC, spec)
                 } catch (e: InvalidAlgorithmParameterException) {
+                    // Keystore also uses it for "no biometric enrolled", which is not about the algorithm.
+                    if (e.cause is IllegalStateException) throw e
                     throw CryptoVaultException(
                         CryptoVaultErrorCode.ALGORITHM_NOT_SUPPORTED,
                         "This device cannot make Ed25519 keys in Android Keystore",
@@ -64,6 +66,13 @@ internal object Ed25519KeyStore {
         alias: String,
         data: ByteArray,
     ): ByteArray {
+        requireMessage(data)
+        return signer(alias).signData(data)
+    }
+
+    fun signer(alias: String): Signature = Signature.getInstance("Ed25519").apply { initSign(keyPair(alias).private) }
+
+    fun requireMessage(data: ByteArray) {
         SignInput.requireSize(data)
         if (data.size > MAX_MESSAGE_BYTES) {
             throw CryptoVaultException(
@@ -72,6 +81,5 @@ internal object Ed25519KeyStore {
                     "${data.size} bytes. Sign a hash of the data instead.",
             )
         }
-        return Signature.getInstance("Ed25519").signBytes(keyPair(alias).private, data)
     }
 }

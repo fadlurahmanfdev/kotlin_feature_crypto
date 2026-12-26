@@ -2,8 +2,10 @@ package com.fadlurahmanfdev.crypto_vault.api.signing
 
 import android.security.keystore.KeyProperties
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultSignatureOperation
 import com.fadlurahmanfdev.crypto_vault.internal.ecdsa.EcdsaOps
 import com.fadlurahmanfdev.crypto_vault.internal.shared.EcKeyStore
+import com.fadlurahmanfdev.crypto_vault.internal.shared.SignInput
 import com.fadlurahmanfdev.crypto_vault.internal.shared.vaultCall
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyInfo
 import com.fadlurahmanfdev.crypto_vault.model.ECKeyOptions
@@ -83,5 +85,21 @@ class CryptoVaultECDSAAndroidKeyStore private constructor() : CryptoVaultKeyStor
         vaultCall("verify with the Keystore ECDSA key") {
             EcKeyStore.keyPair(keyStoreAlias, PURPOSE)
             EcdsaOps.verify(EcKeyStore.publicKey(keyStoreAlias).encoded, data, signatureBytes)
+        }
+
+    /**
+     * Starts [sign] for a key that needs the user to authenticate.
+     * [CryptoVaultSignatureOperation.finish] returns the same
+     * signature format as [sign]. [data] is copied now, so what the user approves cannot change later.
+     */
+    fun initSign(
+        keyStoreAlias: String,
+        data: ByteArray,
+    ): CryptoVaultSignatureOperation =
+        vaultCall("start to sign with the Keystore ECDSA key") {
+            SignInput.requireSize(data)
+            val input = data.copyOf()
+            val signature = EcdsaOps.signer(EcKeyStore.keyPair(keyStoreAlias, PURPOSE).private)
+            CryptoVaultSignatureOperation(signature, "sign with the Keystore ECDSA key") { EcdsaOps.sign(it, input) }
         }
 }

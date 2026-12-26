@@ -22,7 +22,12 @@ internal object EcKeyStore {
         return AndroidKeyStore.createNew(alias) {
             AndroidKeyStore.requireChallenge(options.attestationChallenge)
             val spec =
-                AndroidKeyStore.spec(alias, purpose, options.protection) {
+                AndroidKeyStore.spec(
+                    alias,
+                    purpose,
+                    options.protection,
+                    perUseSupported = purpose == KeyProperties.PURPOSE_SIGN,
+                ) {
                     setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
                     if (purpose == KeyProperties.PURPOSE_SIGN) setDigests(KeyProperties.DIGEST_SHA256)
                     options.attestationChallenge?.let { setAttestationChallenge(it) }

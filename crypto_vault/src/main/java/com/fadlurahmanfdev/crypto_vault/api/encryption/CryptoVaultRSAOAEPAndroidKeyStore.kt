@@ -3,6 +3,7 @@ package com.fadlurahmanfdev.crypto_vault.api.encryption
 import android.os.Build
 import android.security.keystore.KeyProperties
 import androidx.annotation.RequiresApi
+import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultCipherOperation
 import com.fadlurahmanfdev.crypto_vault.api.CryptoVaultKeyStoreManager
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultErrorCode
 import com.fadlurahmanfdev.crypto_vault.exception.CryptoVaultException
@@ -121,6 +122,26 @@ class CryptoVaultRSAOAEPAndroidKeyStore private constructor() : CryptoVaultKeySt
             requireSupport()
             val pair = RsaKeyStore.keyPair(keyStoreAlias, PURPOSE)
             RsaOaepOps.decrypt(pair.private, RsaKeys.modulusBytes(pair.public as RSAPublicKey), encryptedBytes)
+        }
+
+    /**
+     * Starts [decrypt] for a key that needs the user to authenticate.
+     * [CryptoVaultCipherOperation.finish] returns the plain
+     * text. [encryptedBytes] is copied now.
+     */
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    fun initDecrypt(
+        keyStoreAlias: String,
+        encryptedBytes: ByteArray,
+    ): CryptoVaultCipherOperation =
+        vaultCall("start to decrypt with the Keystore RSA-OAEP key") {
+            requireSupport()
+            val pair = RsaKeyStore.keyPair(keyStoreAlias, PURPOSE)
+            val input = encryptedBytes.copyOf()
+            RsaOaepOps.requireModulusSize(RsaKeys.modulusBytes(pair.public as RSAPublicKey), input)
+            CryptoVaultCipherOperation(RsaOaepOps.decryptor(pair.private), "decrypt with the Keystore RSA-OAEP key") {
+                RsaOaepOps.decrypt(it, input)
+            }
         }
 
     private fun requireSupport() {

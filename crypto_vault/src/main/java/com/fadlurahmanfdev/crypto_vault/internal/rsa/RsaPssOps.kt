@@ -1,7 +1,7 @@
 package com.fadlurahmanfdev.crypto_vault.internal.rsa
 
 import com.fadlurahmanfdev.crypto_vault.internal.shared.SignInput
-import com.fadlurahmanfdev.crypto_vault.internal.shared.signBytes
+import com.fadlurahmanfdev.crypto_vault.internal.shared.signData
 import com.fadlurahmanfdev.crypto_vault.internal.shared.verifyBytes
 import java.security.NoSuchAlgorithmException
 import java.security.PrivateKey
@@ -23,8 +23,10 @@ internal object RsaPssOps {
         data: ByteArray,
     ): ByteArray {
         SignInput.requireSize(data)
-        return newSignature().signBytes(privateKey, data)
+        return signer(privateKey).signData(data)
     }
+
+    fun signer(privateKey: PrivateKey): Signature = newSignature().apply { initSign(privateKey) }
 
     /**
      * A bad public key throws `INVALID_KEY`. Everything about the signature itself, such as a wrong length,

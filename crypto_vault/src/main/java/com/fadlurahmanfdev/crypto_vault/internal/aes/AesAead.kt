@@ -6,6 +6,7 @@ import com.fadlurahmanfdev.crypto_vault.internal.shared.isKeyStateFailure
 import java.nio.ByteBuffer
 import java.security.GeneralSecurityException
 import javax.crypto.BadPaddingException
+import javax.crypto.Cipher
 import javax.crypto.IllegalBlockSizeException
 import javax.crypto.SecretKey
 
@@ -30,6 +31,11 @@ internal object AesAead {
         plainTextBytes: ByteArray,
         aadBytes: ByteArray = ByteArray(0),
     ): ByteArray {
+        requireSealSize(plainTextBytes)
+        return seal(AesCipher.encryptor(key), plainTextBytes, aadBytes)
+    }
+
+    fun requireSealSize(plainTextBytes: ByteArray) {
         if (plainTextBytes.size > MAX_PLAIN_TEXT_BYTES) {
             throw CryptoVaultException(
                 CryptoVaultErrorCode.INVALID_ARGUMENT,
@@ -37,7 +43,15 @@ internal object AesAead {
                     "$MAX_PLAIN_TEXT_BYTES. Split the data into chunks.",
             )
         }
-        val encrypted = AesCipher.encrypt(key, plainTextBytes, aadBytes)
+    }
+
+    /** Finishes a cipher from [AesCipher.encryptor]. Call [requireSealSize] first. */
+    fun seal(
+        cipher: Cipher,
+        plainTextBytes: ByteArray,
+        aadBytes: ByteArray,
+    ): ByteArray {
+        val encrypted = AesCipher.encrypt(cipher, plainTextBytes, aadBytes)
         if (encrypted.ivBytes.size != AesCipher.IV_BYTES) {
             throw CryptoVaultException(
                 CryptoVaultErrorCode.UNKNOWN,
@@ -54,25 +68,38 @@ internal object AesAead {
      * A wrong key, a wrong [aadBytes], a changed byte and a payload that is too short or too long all give the
      * same [CryptoVaultErrorCode.INTEGRITY_CHECK_FAILED]. Keystore problems, such as a missing key or a
      * user who is not authenticated, are not hidden: they do not depend on the payload.
-     *
-     * The caught cause is dropped on purpose, because it would tell which check failed.
      */
-    @Suppress("SwallowedException")
     fun open(
         key: SecretKey,
         payloadBytes: ByteArray,
         aadBytes: ByteArray = ByteArray(0),
-    ): ByteArray {
+    ): ByteArray = open(opener(key, payloadBytes), payloadBytes, aadBytes)
+
+    /** A cipher that is ready to open [payloadBytes], with the nonce taken from it. */
+    fun opener(
+        key: SecretKey,
+        payloadBytes: ByteArray,
+    ): Cipher {
         if (!isWellFormed(payloadBytes)) throw openFailed()
-        val ivBytes = payloadBytes.copyOfRange(0, AesCipher.IV_BYTES)
-        val encryptedBytes = payloadBytes.copyOfRange(AesCipher.IV_BYTES, payloadBytes.size)
+        return AesCipher.decryptor(key, payloadBytes.copyOfRange(0, AesCipher.IV_BYTES))
+    }
+
+    /**
+     * Finishes a cipher from [opener] for the same [payloadBytes]. The caught cause is dropped on purpose,
+     * because it would tell which check failed.
+     */
+    @Suppress("SwallowedException")
+    fun open(
+        cipher: Cipher,
+        payloadBytes: ByteArray,
+        aadBytes: ByteArray,
+    ): ByteArray =
         try {
-            return AesCipher.decrypt(key, encryptedBytes, ivBytes, aadBytes)
+            AesCipher.finish(cipher, payloadBytes.copyOfRange(AesCipher.IV_BYTES, payloadBytes.size), aadBytes)
         } catch (e: GeneralSecurityException) {
             // Keystore can wrap "authenticate first" or "key invalidated" in the same exception as bad data.
             throw if (isBadData(e)) openFailed() else e
         }
-    }
 
     private fun isWellFormed(payloadBytes: ByteArray): Boolean =
         payloadBytes.size in OVERHEAD_BYTES..(OVERHEAD_BYTES + MAX_PLAIN_TEXT_BYTES)
