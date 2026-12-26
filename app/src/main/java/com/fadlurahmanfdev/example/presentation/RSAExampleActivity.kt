@@ -15,12 +15,12 @@ import com.fadlurahmanfdev.crypto_vault.model.UserAuthenticationType
 import com.fadlurahmanfdev.example.R
 import com.fadlurahmanfdev.example.data.ExampleResult
 import com.fadlurahmanfdev.example.data.FeatureModel
-import com.fadlurahmanfdev.example.data.ResultLine
+import com.fadlurahmanfdev.example.domain.runner.DemoLog
 import com.fadlurahmanfdev.example.domain.runner.RsaBestPracticeRunner
 import com.fadlurahmanfdev.example.domain.runner.RsaExampleRunner
 import com.fadlurahmanfdev.example.domain.runner.SignatureScheme
 import com.fadlurahmanfdev.example.domain.runner.SigningBestPracticeRunner
-import com.fadlurahmanfdev.example.domain.runner.scenario
+import com.fadlurahmanfdev.example.domain.runner.base64
 import com.fadlurahmanfdev.example.domain.runner.unsupported
 import kotlin.concurrent.thread
 
@@ -77,17 +77,33 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_scenario_encrypt,
-            title = "Best practice: biometric per use (OAEP, API 35+)",
-            desc = "A strong biometric for every use: init, BiometricPrompt.CryptoObject, finish.",
-            enum = "RSA_OAEP_BIOMETRIC",
+            title = "Best practice: biometric encrypt (OAEP, API 35+)",
+            desc = "Makes a key that needs a biometric to decrypt. Encrypting needs no prompt.",
+            enum = "RSA_OAEP_BIOMETRIC_ENCRYPT",
+        ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_scenario_encrypt,
+            title = "Best practice: biometric decrypt (OAEP, API 35+)",
+            desc = "Decrypts what biometric encrypt made: initDecrypt, BiometricPrompt, finish.",
+            enum = "RSA_OAEP_BIOMETRIC_DECRYPT",
         ),
         FeatureModel(
             featureIcon = R.drawable.ic_algorithm_rsa,
-            title = "Best practice: biometric per use (PSS)",
-            desc = "A strong biometric for every use: init, BiometricPrompt.CryptoObject, finish.",
-            enum = "RSA_PSS_BIOMETRIC",
+            title = "Best practice: biometric sign (PSS)",
+            desc = "A strong biometric for every use: initSign, BiometricPrompt, finish.",
+            enum = "RSA_PSS_BIOMETRIC_SIGN",
+        ),
+        FeatureModel(
+            featureIcon = R.drawable.ic_algorithm_rsa,
+            title = "Best practice: biometric verify (PSS)",
+            desc = "Verifies what biometric sign made. It uses the public key, so no prompt.",
+            enum = "RSA_PSS_BIOMETRIC_VERIFY",
         ),
     )
+
+    /** Kept in memory only, so decrypt and verify work after encrypt and sign. */
+    private var encrypted: ByteArray? = null
+    private var signature: ByteArray? = null
 
     override fun onClicked(item: FeatureModel) {
         val run: () -> ExampleResult = when (item.enum) {
@@ -102,23 +118,30 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
                 { unsupported("RSA-OAEP Keystore decrypt", "Android 15") }
             }
             "RSA_KEYSTORE_PSS" -> { { runner.runKeystoreSignVerify(applicationContext) } }
-            "RSA_OAEP_BIOMETRIC" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            "RSA_OAEP_BIOMETRIC_ENCRYPT" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                return encryptForBiometricKey()
+            } else {
+                { unsupported("Biometric RSA-OAEP encrypt", "Android 15") }
+            }
+            "RSA_OAEP_BIOMETRIC_DECRYPT" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 return decryptWithBiometric()
             } else {
-                { unsupported("Biometric RSA-OAEP", "Android 15") }
+                { unsupported("Biometric RSA-OAEP decrypt", "Android 15") }
             }
-            "RSA_PSS_BIOMETRIC" -> return signWithBiometric()
+            "RSA_PSS_BIOMETRIC_SIGN" -> return signWithBiometric()
+            "RSA_PSS_BIOMETRIC_VERIFY" -> return verifySignature()
             else -> return
         }
         // Making an RSA key takes seconds, so it must not run on the main thread.
         thread { val result = run(); runOnUiThread { showResult(result) } }
     }
 
-    /** A key that needs a strong biometric for every use: generateKey, initDecrypt, BiometricPrompt, finish. */
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
-    private fun decryptWithBiometric() {
+    private fun encryptForBiometricKey() {
+        val log = DemoLog()
         if (BiometricManager.from(this).canAuthenticate(BIOMETRIC_STRONG) != BiometricManager.BIOMETRIC_SUCCESS) {
-            showResult(ExampleResult("Biometric RSA-OAEP", listOf(ResultLine("not available", "Enroll a strong biometric first."))))
+            log.add("not available", "Enroll a strong biometric first.")
+            showResult(ExampleResult("Biometric RSA-OAEP encrypt", log.lines))
             return
         }
         val vault = CryptoVaultRSAOAEPAndroidKeyStore.create()
@@ -126,79 +149,108 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
             userAuthenticationValiditySeconds = 0, // every use
             userAuthenticationType = UserAuthenticationType.BIOMETRIC_STRONG,
         )
+        encrypted = null
         // Making an RSA key takes seconds, so it must not run on the main thread.
         thread {
             try {
-                vault.deleteKey(ALIAS)
-                vault.generateKey(ALIAS, RSAKeyOptions(protection = protection))
-                // Encryption uses the public key, so it needs no authentication.
-                val encrypted = vault.encrypt(ALIAS, "Transfer 10 to account 42".toByteArray())
-                val operation = vault.initDecrypt(ALIAS, encrypted)
-                runOnUiThread {
-                    val callback = object : BiometricPrompt.AuthenticationCallback() {
-                        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                            // scenario() shows a CryptoVaultException as the result.
-                            showResult(
-                                scenario("Biometric RSA-OAEP") {
-                                    listOf(ResultLine("decrypted", String(operation.finish())))
-                                },
-                            )
-                        }
-
-                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                            showResult(ExampleResult("Biometric RSA-OAEP", listOf(ResultLine("prompt closed", errString.toString()))))
-                        }
-                    }
-                    val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                        .setTitle("Biometric RSA-OAEP")
-                        .setAllowedAuthenticators(BIOMETRIC_STRONG)
-                        .setNegativeButtonText("Cancel")
-                        .build()
-                    BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback)
-                        .authenticate(promptInfo, BiometricPrompt.CryptoObject(operation.cipher))
-                }
+                vault.deleteKey(OAEP_ALIAS)
+                vault.generateKey(OAEP_ALIAS, RSAKeyOptions(protection = protection))
+                log.add("generateKey()", "new key for every use")
+                // Encryption uses the public key, so it needs no biometric.
+                val output = vault.encrypt(OAEP_ALIAS, DATA)
+                encrypted = output
+                log.add("encrypt(), encrypted (base64)", output.base64())
             } catch (e: CryptoVaultException) {
-                runOnUiThread { showResult(ExampleResult("Biometric RSA-OAEP", listOf(ResultLine("error code", e.code.name)))) }
+                log.add("error code", e.code.name)
             }
+            runOnUiThread { showResult(ExampleResult("Biometric RSA-OAEP encrypt", log.lines)) }
         }
     }
 
-    /** A key that needs a strong biometric for every use: generateKey, initSign, BiometricPrompt, finish. */
+    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    private fun decryptWithBiometric() {
+        val log = DemoLog()
+        val input = encrypted
+        if (input == null) {
+            log.add("nothing to decrypt", "Run \"biometric encrypt\" first.")
+            showResult(ExampleResult("Biometric RSA-OAEP decrypt", log.lines))
+            return
+        }
+        val vault = CryptoVaultRSAOAEPAndroidKeyStore.create()
+        try {
+            val operation = vault.initDecrypt(OAEP_ALIAS, input)
+            log.add("initDecrypt()", "waiting for biometric")
+
+            val callback = object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    try {
+                        val plainText = operation.finish()
+                        log.add("finish(), decrypted", String(plainText))
+                    } catch (e: CryptoVaultException) {
+                        log.add("error code", e.code.name)
+                    }
+                    showResult(ExampleResult("Biometric RSA-OAEP decrypt", log.lines))
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    log.add("prompt closed", errString)
+                    showResult(ExampleResult("Biometric RSA-OAEP decrypt", log.lines))
+                }
+            }
+            val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Biometric RSA-OAEP decrypt")
+                .setAllowedAuthenticators(BIOMETRIC_STRONG)
+                .setNegativeButtonText("Cancel")
+                .build()
+            BiometricPrompt(this, ContextCompat.getMainExecutor(this), callback)
+                .authenticate(promptInfo, BiometricPrompt.CryptoObject(operation.cipher))
+        } catch (e: CryptoVaultException) {
+            log.add("error code", e.code.name)
+            showResult(ExampleResult("Biometric RSA-OAEP decrypt", log.lines))
+        }
+    }
+
     private fun signWithBiometric() {
+        val log = DemoLog()
         if (BiometricManager.from(this).canAuthenticate(BIOMETRIC_STRONG) != BiometricManager.BIOMETRIC_SUCCESS) {
-            showResult(ExampleResult("Biometric RSA-PSS", listOf(ResultLine("not available", "Enroll a strong biometric first."))))
+            log.add("not available", "Enroll a strong biometric first.")
+            showResult(ExampleResult("Biometric RSA-PSS sign", log.lines))
             return
         }
         val vault = CryptoVaultRSAPSSAndroidKeyStore.create()
-        val data = "Transfer 10 to account 42".toByteArray()
         val protection = KeyProtection(
             userAuthenticationValiditySeconds = 0, // every use
             userAuthenticationType = UserAuthenticationType.BIOMETRIC_STRONG,
         )
+        signature = null
         // Making an RSA key takes seconds, so it must not run on the main thread.
         thread {
             try {
-                vault.deleteKey(ALIAS)
-                vault.generateKey(ALIAS, RSAKeyOptions(protection = protection))
-                val operation = vault.initSign(ALIAS, data)
+                vault.deleteKey(PSS_ALIAS)
+                vault.generateKey(PSS_ALIAS, RSAKeyOptions(protection = protection))
+                log.add("generateKey()", "new key for every use")
+                val operation = vault.initSign(PSS_ALIAS, DATA)
+                log.add("initSign()", "waiting for biometric")
                 runOnUiThread {
                     val callback = object : BiometricPrompt.AuthenticationCallback() {
                         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                            // scenario() shows a CryptoVaultException as the result.
-                            showResult(
-                                scenario("Biometric RSA-PSS") {
-                                    val signature = operation.finish()
-                                    listOf(ResultLine("signature verified", vault.verify(ALIAS, data, signature).toString()))
-                                },
-                            )
+                            try {
+                                val output = operation.finish()
+                                signature = output
+                                log.add("finish(), signature (base64)", output.base64())
+                            } catch (e: CryptoVaultException) {
+                                log.add("error code", e.code.name)
+                            }
+                            showResult(ExampleResult("Biometric RSA-PSS sign", log.lines))
                         }
 
                         override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                            showResult(ExampleResult("Biometric RSA-PSS", listOf(ResultLine("prompt closed", errString.toString()))))
+                            log.add("prompt closed", errString)
+                            showResult(ExampleResult("Biometric RSA-PSS sign", log.lines))
                         }
                     }
                     val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                        .setTitle("Biometric RSA-PSS")
+                        .setTitle("Biometric RSA-PSS sign")
                         .setAllowedAuthenticators(BIOMETRIC_STRONG)
                         .setNegativeButtonText("Cancel")
                         .build()
@@ -206,12 +258,34 @@ class RSAExampleActivity : AlgorithmExampleActivity() {
                         .authenticate(promptInfo, BiometricPrompt.CryptoObject(operation.signature))
                 }
             } catch (e: CryptoVaultException) {
-                runOnUiThread { showResult(ExampleResult("Biometric RSA-PSS", listOf(ResultLine("error code", e.code.name)))) }
+                runOnUiThread {
+                    log.add("error code", e.code.name)
+                    showResult(ExampleResult("Biometric RSA-PSS sign", log.lines))
+                }
             }
         }
     }
 
+    /** Verifying uses the public key, so it needs no biometric. */
+    private fun verifySignature() {
+        val log = DemoLog()
+        val signature = signature
+        if (signature == null) {
+            log.add("nothing to verify", "Run \"biometric sign\" first.")
+        } else {
+            try {
+                val verified = CryptoVaultRSAPSSAndroidKeyStore.create().verify(PSS_ALIAS, DATA, signature)
+                log.add("verify()", verified)
+            } catch (e: CryptoVaultException) {
+                log.add("error code", e.code.name)
+            }
+        }
+        showResult(ExampleResult("Biometric RSA-PSS verify", log.lines))
+    }
+
     private companion object {
-        const val ALIAS = "biometric_rsa"
+        const val OAEP_ALIAS = "biometric_rsa_oaep"
+        const val PSS_ALIAS = "biometric_rsa_pss"
+        val DATA = "Transfer 10 to account 42".toByteArray()
     }
 }
